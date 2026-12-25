@@ -30,6 +30,12 @@ export default function App() {
 
   const theme = resolveTheme(settings.themeId, settings.customThemes);
 
+  // 同步文档根背景色，避免窗口快速拉大瞬间露出深色底缝
+  useEffect(() => {
+    document.documentElement.style.backgroundColor = theme.ui.appBg;
+    document.body.style.backgroundColor = theme.ui.appBg;
+  }, [theme.ui.appBg]);
+
   useEffect(() => {
     void bootstrap();
   }, [bootstrap]);

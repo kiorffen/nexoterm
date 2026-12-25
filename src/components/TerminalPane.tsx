@@ -70,7 +70,9 @@ export function TerminalPane({
     }
   }, [searchTriggerCounter, isActive, isTabVisible]);
 
-  // 执行尺寸自适应并同步至后端 PTY
+  const ptyResizeTimerRef = useRef<number | undefined>(undefined);
+
+  // 执行尺寸自适应：前端画面即时 fit 无黑边延迟，后端 PTY resize 做 40ms 防抖
   const fitAndSyncSize = useCallback(() => {
     const term = termRef.current;
     const fit = fitRef.current;
@@ -83,9 +85,12 @@ export function TerminalPane({
       const cols = term.cols;
       const rows = term.rows;
       updatePaneMeta(tabId, pane.id, { cols, rows });
-      if (sessionIdRef.current) {
-        void sessionBridge.resizeSession(sessionIdRef.current, cols, rows);
-      }
+      window.clearTimeout(ptyResizeTimerRef.current);
+      ptyResizeTimerRef.current = window.setTimeout(() => {
+        if (sessionIdRef.current) {
+          void sessionBridge.resizeSession(sessionIdRef.current, cols, rows);
+        }
+      }, 40);
     } catch {
       // 忽略容器隐藏时的偶发 fit 异常
     }
@@ -254,19 +259,20 @@ export function TerminalPane({
         term.writeln(`\x1b[33mNexoTerm 提示：\x1b[0m${msg}`);
       });
 
-    // 监听容器尺寸变动，防抖后同步 PTY 尺寸
-    let resizeTimer: number | undefined;
+    // 监听容器尺寸变动：用 rAF 即时刷新画布避免缩放闪出黑边
+    let rafId = 0;
     const resizeObserver = new ResizeObserver(() => {
-      window.clearTimeout(resizeTimer);
-      resizeTimer = window.setTimeout(() => {
+      cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(() => {
         if (!disposed) fitAndSyncSize();
-      }, 30);
+      });
     });
     resizeObserver.observe(container);
 
     return () => {
       disposed = true;
-      window.clearTimeout(resizeTimer);
+      cancelAnimationFrame(rafId);
+      window.clearTimeout(ptyResizeTimerRef.current);
       resizeObserver.disconnect();
       titleDisposable.dispose();
       dataDisposable.dispose();
@@ -489,8 +495,11 @@ export function TerminalPane({
         </div>
       )}
 
-      {/* 终端实际渲染容器：外层留足四周安全内边距，避免 WebGL 画布裁切最左侧首字符 */}
-      <div className="min-h-0 flex-1 overflow-hidden px-3 py-2">
+      {/* 终端实际渲染容器：外层留足四周安全内边距并同步主题背景，避免缩放或余数行露黑边 */}
+      <div
+        className="min-h-0 flex-1 overflow-hidden px-3 py-2"
+        style={{ backgroundColor: theme.xterm.background || theme.ui.appBg }}
+      >
         <div ref={containerRef} className="h-full w-full overflow-hidden" />
       </div>
 

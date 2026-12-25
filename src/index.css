@@ -19,6 +19,14 @@
   height: 100%;
   width: 100%;
   padding: 0;
+  background-color: transparent !important;
+}
+
+/* 覆盖 xterm.css 默认的 #000 背景，彻底消除窗口缩放/字号变化时底部不足一整行露出的纯黑横条 */
+.xterm .xterm-viewport,
+.xterm .xterm-screen,
+.xterm .xterm-scrollable-element {
+  background-color: transparent !important;
 }
 
 .xterm-viewport {

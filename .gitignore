@@ -27,3 +27,6 @@ Thumbs.db
 *.key
 id_rsa*
 id_ed25519*
+
+# 本地宣传视频素材（不入代码仓库）
+docs/promo/
