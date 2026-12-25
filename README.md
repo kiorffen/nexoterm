@@ -14,6 +14,18 @@
 
 ---
 
+## 界面预览
+
+### 多标签与自由递归分屏工作台
+<p align="center">
+  <img src="./docs/screenshots/workspace-split.png" alt="NexoTerm 多标签与分屏工作台" width="92%" />
+</p>
+
+### 偏好设置与可视化主题配色
+<p align="center">
+  <img src="./docs/screenshots/settings-themes.png" alt="NexoTerm 偏好设置与多主题切换" width="92%" />
+</p>
+
 ## 核心特性 (MVP v0.1)
 
 - **轻量高性能**：基于 Tauri v2 + Rust `portable-pty`，通过二进制流 `Channel` 直通前端 `xterm.js` 并支持 WebGL GPU 加速渲染。
