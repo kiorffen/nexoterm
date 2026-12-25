@@ -22,6 +22,11 @@ export function CommandPalette() {
   const setSettingsOpen = useWorkspaceStore((s) => s.setSettingsOpen);
   const openTool = useWorkspaceStore((s) => s.openTool);
   const toggleFileExplorer = useWorkspaceStore((s) => s.toggleFileExplorer);
+  const toggleEditor = useWorkspaceStore((s) => s.toggleEditor);
+  const createEditorTab = useWorkspaceStore((s) => s.createEditorTab);
+  const restoreClosedEditorTab = useWorkspaceStore(
+    (s) => s.restoreClosedEditorTab,
+  );
   const writeToActiveTerminal = useWorkspaceStore((s) => s.writeToActiveTerminal);
   const triggerSearchInActivePane = useWorkspaceStore(
     (s) => s.triggerSearchInActivePane,
@@ -46,6 +51,31 @@ export function CommandPalette() {
         shortcut: isMac ? "⌘T" : "Ctrl+Shift+T",
         keywords: ["new", "tab", "shell"],
         run: () => createTab(),
+      },
+      {
+        id: "editor.toggle",
+        title: "展开 / 收起底部多标签文本编辑器",
+        category: "编辑器",
+        shortcut: isMac ? "⌘⇧E" : "Ctrl+Shift+E",
+        keywords: ["editor", "sublime", "text", "note", "draft", "文本", "草稿", "编辑器"],
+        run: () => toggleEditor(),
+      },
+      {
+        id: "editor.new.draft",
+        title: "编辑器：新建草稿标签页（自动保存 / 崩溃恢复）",
+        category: "编辑器",
+        keywords: ["new", "draft", "sublime", "scratchpad", "新建草稿"],
+        run: () => createEditorTab(),
+      },
+      {
+        id: "editor.restore.closed",
+        title: "编辑器：恢复最近关闭的有内容草稿",
+        category: "编辑器",
+        shortcut: isMac ? "⌘⇧T" : "Ctrl+Shift+T",
+        keywords: ["restore", "reopen", "closed", "undo", "history", "恢复", "最近关闭", "回收站"],
+        run: () => {
+          restoreClosedEditorTab();
+        },
       },
       {
         id: "pane.split.vertical",
@@ -212,6 +242,9 @@ export function CommandPalette() {
     settings.pinnedDirs,
     openTool,
     toggleFileExplorer,
+    toggleEditor,
+    createEditorTab,
+    restoreClosedEditorTab,
     writeToActiveTerminal,
     setSettingsOpen,
   ]);

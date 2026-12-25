@@ -1,6 +1,7 @@
 use serde::Serialize;
 use tauri::{ipc::Channel, AppHandle, State};
 
+use crate::editor::{self, EditorDiskFile, EditorSessionState};
 use crate::fs_manager::{self, DirectoryListing, FilePreviewResult, QuickLocation};
 use crate::session::{
     local::detect_default_shell, CreateSessionConfig, SessionEvent, SessionInfo, SessionManager,
@@ -160,4 +161,24 @@ pub fn reveal_in_os(path: String) -> Result<(), String> {
 #[tauri::command]
 pub fn open_with_default_app(path: String) -> Result<(), String> {
     fs_manager::open_with_default_app(&path)
+}
+
+#[tauri::command]
+pub fn load_editor_session(app: AppHandle) -> Result<EditorSessionState, String> {
+    editor::load_session(&app)
+}
+
+#[tauri::command]
+pub fn save_editor_session(app: AppHandle, state: EditorSessionState) -> Result<(), String> {
+    editor::save_session(&app, &state)
+}
+
+#[tauri::command]
+pub fn read_editor_file(path: String) -> Result<EditorDiskFile, String> {
+    editor::read_disk_file(&path)
+}
+
+#[tauri::command]
+pub fn write_editor_file(path: String, content: String) -> Result<String, String> {
+    editor::write_disk_file(&path, &content)
 }

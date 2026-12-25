@@ -18,8 +18,9 @@
 
 <p align="center">
   <a href="https://github.com/kiorffen/nexoterm/releases"><img src="https://img.shields.io/github/v/release/kiorffen/nexoterm?style=flat-square&color=38bdf8" alt="Release" /></a>
-  <img src="https://img.shields.io/badge/macOS%20DMG-2.29%20MiB-34d399?style=flat-square" alt="Bundle Size" />
+  <img src="https://img.shields.io/badge/macOS%20DMG-2.51%20MiB-34d399?style=flat-square" alt="Bundle Size" />
   <img src="https://img.shields.io/badge/Built--in%20Tools-20-fbbf24?style=flat-square" alt="20 Built-in Tools" />
+  <img src="https://img.shields.io/badge/Hot--Exit%20Editor-CodeMirror%206-c084fc?style=flat-square" alt="Hot-Exit Editor" />
   <img src="https://img.shields.io/badge/Tauri%20v2-Rust-f97316?style=flat-square" alt="Tauri v2" />
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-a78bfa?style=flat-square" alt="MIT License" /></a>
 </p>
@@ -36,7 +37,7 @@ Most modern web-tech terminals (like Electron-based emulators) ship an entire Ch
 
 | Metric | **NexoTerm (Tauri v2 + Rust)** | Typical Electron Terminals (Tabby / Hyper) |
 | :--- | :--- | :--- |
-| **macOS DMG Installer** | **~2.29 MiB** (`.app` ~4.2 MiB) | ~130 – 200+ MiB |
+| **macOS DMG Installer** | **~2.51 MiB** (`.app` ~4.4 MiB) | ~130 – 200+ MiB |
 | **Idle Memory (RAM)** | **~40 – 80 MiB** | ~200 – 450+ MiB |
 | **Cold Startup** | **Sub-second (instant)** | ~1.5 – 4 s |
 | **PTY Engine** | Native Rust `portable-pty` + binary IPC `Channel` | Node.js `node-pty` (C++ native addon) |
@@ -81,16 +82,22 @@ Slide open a resizable side drawer right next to your active terminal (plus one-
   - **World Clock (5 Custom Cities)**: Defaults to **Shanghai, Singapore, Los Angeles, Washington D.C. & London** with automatic DST detection, 50+ persisted city picker & cross-timezone comparison scrubber (`-12h ~ +12h`).
   - **China Visa-Free Directory**: Dual-view reference covering **Chinese Passport Outbound** (62 mutual/unilateral/VOA/eVisa destinations) and **Inbound to China** (50-country 30-day unilateral + 57-country 240h transit visa-free).
 
-### 3. Lossless Recursive Split-Pane Engine
+### 3. Sublime-Style Bottom Multi-Tab Editor with Hot Exit (`⌘⇧E` / `Ctrl+Shift+E`)
+A full-width, resizable bottom drawer powered by lightweight **CodeMirror 6** — coexists cleanly alongside the left File Explorer, center Terminal, and right 20-in-1 Toolbox (true 4-way workspace):
+- **Sublime Hot Exit Auto-Recovery**: Every edit is atomically persisted after 350ms via Rust (`.tmp` + `sync_all` + atomic `rename`) into `scratchpad/session.json`. Even after a force-quit or crash, all untitled drafts, unsaved disk edits, active tab, language mode, and drawer height are 100% restored on relaunch.
+- **Zero-Friction Recently Closed Trash (`⌘⇧T`)**: Closing any tab with content silently archives it into a persistent **Recently Closed** history (up to 20 entries, survives restarts) with a 5.5s inline Undo bar and one-click restore; closing the last tab automatically collapses the drawer and resets cleanly to `Untitled-1`.
+- **Developer-Grade Editing & Workspace Handoff**: Line numbers, bracket matching, **`⌘D` multi-cursor**, **`⌘F` find & replace**, word wrap toggle, and **11 syntax highlighters** (Plain, JSON, JS, TS, Python, SQL, YAML, Markdown, HTML, CSS, Shell). Open any file directly from the File Explorer, save back to disk (`⌘S` / Save As), send selected lines straight to the active terminal, or hand off JSON to the JSON Analyzer.
+
+### 4. Lossless Recursive Split-Pane Engine
 - Split horizontally (`⌘⇧D`) or vertically (`⌘D`) to arbitrary depth and drag dividers smoothly.
 - Layout computation is decoupled from a flat terminal mounting layer — **splitting or closing any pane never unmounts existing terminals**, preserving 100% of scrollback history and running processes.
 
-### 4. 11 Curated Themes + Visual Theme Studio
+### 5. 11 Curated Themes + Visual Theme Studio
 - Ships with 11 classic dark & light themes: **Midnight Aurora**, **Solarized Dark**, **Solarized Light**, **Dracula**, **One Dark Pro**, **Gruvbox Dark**, **Obsidian Emerald**, **Tokyo Night**, **Catppuccin Mocha**, **Nord Frost**, and **Daylight Paper**.
 - Built-in **Theme Studio** (`⌘,`) to fork any preset, tweak core + 16 ANSI colors with live terminal preview, and **import/export JSON themes** (compatible with NexoTerm, Windows Terminal, and xterm JSON formats).
 - Classic **Block cursor** by default (hollow outline when unfocused), switchable live to Bar or Underline via Settings or Command Palette.
 
-### 5. Native macOS Polish & Cross-Platform Architecture
+### 6. Native macOS Polish & Cross-Platform Architecture
 - Seamless macOS `Overlay` titlebar with aligned traffic lights, full blank-area window dragging, and double-click maximize/restore.
 - Minimalist icon-only toolbar keeps visual noise near zero.
 - Backend `ActiveSession` Rust Trait makes extending to **SSH, SFTP, Docker exec, Serial, or AI workflows** clean and modular.
@@ -132,6 +139,8 @@ Slide open a resizable side drawer right next to your active terminal (plus one-
 | Focus Previous / Next Pane | `⌘ [` / `⌘ ]` | `Ctrl + Shift + [` / `]` |
 | Switch Tab 1–9 | `⌘ 1` – `⌘ 9` | Click Tab |
 | Toggle File Explorer | `⌘ E` | `Ctrl + E` |
+| Toggle Bottom Multi-Tab Editor | `⌘ ⇧ E` | `Ctrl + Shift + E` |
+| Reopen Recently Closed Draft | `⌘ ⇧ T` | `Ctrl + Shift + T` (in editor) |
 | Toggle Developer Toolbox | `⌘ J` | `Ctrl + J` |
 | Open Command Palette | `⌘ K` | `Ctrl + K` |
 | Search in Terminal | `⌘ F` | `Ctrl + Shift + F` |
@@ -145,15 +154,16 @@ Slide open a resizable side drawer right next to your active terminal (plus one-
 ```text
 nexoterm/
 ├── src/                      # React 19 + TypeScript + Tailwind v4 Frontend
-│   ├── components/           # TitleBar / FileExplorer / SplitPaneContainer / TerminalPane / CommandPalette / SettingsModal
+│   ├── components/           # TitleBar / FileExplorer / BottomEditor (CodeMirror 6) / SplitPaneContainer / TerminalPane / CommandPalette / SettingsModal
 │   │   └── tools/            # ToolsDrawer + ToolRegistry + 20 built-in tools (Network / Encoding / Dev / Finance / Life)
 │   ├── core/                 # Tauri IPC bridge (sessionBridge)
 │   ├── data/                 # Structured offline datasets (visa directory, etc.)
-│   ├── store/                # Zustand workspace store & split-tree layout state
+│   ├── store/                # Zustand workspace store, Hot-Exit editor session & split-tree layout
 │   ├── themes/               # 11 built-in themes + Theme Studio derivation & JSON parser
 │   └── types/                # Strict TypeScript contracts
 ├── src-tauri/                # Rust (Tauri v2) Native Backend
 │   ├── src/session/          # ActiveSession trait + cross-platform LocalPtySession (portable-pty + live CWD)
+│   ├── src/editor.rs         # Atomic Hot-Exit scratchpad persistence & safe local file read/write
 │   ├── src/fs_manager.rs     # Native local filesystem explorer, safe OS trash & file preview
 │   ├── src/tools.rs          # Native async services (Ports/Kill, DoH+TLS Cert, WHOIS, IP Purity, BIN, FX Rates)
 │   ├── src/settings.rs       # Cross-platform JSON settings, pinned tools/dirs, custom themes & world clocks
@@ -192,6 +202,7 @@ npm run tauri:build
 - [x] 11 classic themes + Visual Theme Studio (JSON import/export) + Block cursor
 - [x] Built-in 20-in-1 Toolbox (`⌘J`) with `⊞ All (20)` Launcher, ★ Pinned Bar & `ToolRegistry`: Ports, DNS/SSL, IP Purity, WHOIS, CIDR, JSON, JWT, URL, Base64, Diff, Cron, Crypto/UUID, Regex, Timestamp, Tax, Loan/Compound, Currency FX, BIN, 5-City World Clock & China Visa-Free Directory
 - [x] Built-in File Explorer (`⌘E`): two-way terminal CWD sync, bookmarks, preview & OS trash
+- [x] Built-in Bottom Multi-Tab Text Editor (`⌘⇧E`): CodeMirror 6 (11 languages, `⌘D` multi-cursor, `⌘F` find/replace), Rust atomic Hot-Exit crash recovery & persistent Recently Closed trash (`⌘⇧T`)
 - [ ] SSH profile manager (keys, `~/.ssh/config`, JumpHost) & SFTP remote file browser
 - [ ] Command snippets & plugin extension API
 - [ ] Built-in AI terminal assistant (command generation & error diagnostics)

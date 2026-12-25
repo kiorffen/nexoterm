@@ -1,7 +1,15 @@
 import { create } from "zustand";
-import { DEFAULT_SETTINGS, sessionBridge } from "../core/sessionBridge";
+import {
+  DEFAULT_EDITOR_SESSION,
+  DEFAULT_SETTINGS,
+  sessionBridge,
+} from "../core/sessionBridge";
 import type {
   AppSettings,
+  ClosedEditorTab,
+  EditorLanguageId,
+  EditorSessionState,
+  EditorTabSnapshot,
   PaneNode,
   SplitDirection,
   SystemInfo,
@@ -9,6 +17,39 @@ import type {
   TerminalTheme,
   ToolTabId,
 } from "../types/terminal";
+
+/** 复用当前未占用的最小未命名编号（未命名-1、未命名-2...），避免关闭后无限累加 */
+function nextAvailableUntitledTitle(tabs: EditorTabSnapshot[]): string {
+  const used = new Set(tabs.map((t) => t.title));
+  let n = 1;
+  while (used.has(`未命名-${n}`)) {
+    n += 1;
+  }
+  return `未命名-${n}`;
+}
+
+let editorSaveTimer: number | null = null;
+
+function scheduleEditorPersist(
+  session: EditorSessionState,
+  onSaved: (ts: number) => void,
+  immediate = false,
+) {
+  if (editorSaveTimer !== null) {
+    window.clearTimeout(editorSaveTimer);
+    editorSaveTimer = null;
+  }
+  const run = () => {
+    void sessionBridge.saveEditorSession(session).then(() => {
+      onSaved(Date.now());
+    });
+  };
+  if (immediate) {
+    run();
+  } else {
+    editorSaveTimer = window.setTimeout(run, 350);
+  }
+}
 
 let idSeq = 0;
 
@@ -138,6 +179,10 @@ interface WorkspaceState {
   toolsLauncherOpen: boolean;
   activeToolTab: ToolTabId;
   fileExplorerOpen: boolean;
+  editorSession: EditorSessionState;
+  editorSaving: boolean;
+  editorLastSavedAt: number | null;
+  editorUndoToast: { historyId: string; title: string } | null;
   pendingJsonPayload: string | null;
   searchTriggerCounter: number;
 
@@ -176,6 +221,33 @@ interface WorkspaceState {
   setActiveToolTab: (tab: ToolTabId) => void;
   setFileExplorerOpen: (open: boolean) => void;
   toggleFileExplorer: () => void;
+
+  setEditorOpen: (open: boolean) => void;
+  toggleEditor: () => void;
+  setEditorHeight: (height: number) => void;
+  toggleEditorWordWrap: () => void;
+  createEditorTab: (opts?: {
+    title?: string;
+    content?: string;
+    language?: EditorLanguageId;
+  }) => void;
+  closeEditorTab: (tabId: string) => void;
+  setActiveEditorTab: (tabId: string) => void;
+  updateEditorTabContent: (
+    tabId: string,
+    content: string,
+    cursorPos?: number,
+  ) => void;
+  renameEditorTab: (tabId: string, title: string) => void;
+  setEditorTabLanguage: (tabId: string, language: EditorLanguageId) => void;
+  openDiskFileInEditor: (path: string) => Promise<void>;
+  saveEditorTabToDisk: (tabId: string, targetPath?: string) => Promise<string>;
+  restoreClosedEditorTab: (historyId?: string) => boolean;
+  deleteClosedEditorTab: (historyId: string) => void;
+  clearClosedEditorHistory: () => void;
+  dismissEditorUndoToast: () => void;
+  flushEditorSessionNow: () => void;
+
   sendJsonToToolbox: (content: string) => void;
   consumePendingJsonPayload: () => void;
   triggerSearchInActivePane: () => void;
@@ -199,15 +271,25 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   toolsLauncherOpen: false,
   activeToolTab: "json",
   fileExplorerOpen: false,
+  editorSession: DEFAULT_EDITOR_SESSION,
+  editorSaving: false,
+  editorLastSavedAt: null,
+  editorUndoToast: null,
   pendingJsonPayload: null,
   searchTriggerCounter: 0,
 
   bootstrap: async () => {
-    const [systemInfo, settings] = await Promise.all([
+    const [systemInfo, settings, editorSession] = await Promise.all([
       sessionBridge.getSystemInfo(),
       sessionBridge.loadSettings(),
+      sessionBridge.loadEditorSession(),
     ]);
-    set({ systemInfo, settings });
+    set({
+      systemInfo,
+      settings,
+      editorSession,
+      editorLastSavedAt: Date.now(),
+    });
   },
 
   updateSettings: (patch) => {
@@ -467,6 +549,378 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   setFileExplorerOpen: (open) => set({ fileExplorerOpen: open }),
   toggleFileExplorer: () =>
     set((state) => ({ fileExplorerOpen: !state.fileExplorerOpen })),
+
+  setEditorOpen: (open) => {
+    const next: EditorSessionState = {
+      ...get().editorSession,
+      isOpen: open,
+    };
+    set({ editorSession: next });
+    scheduleEditorPersist(
+      next,
+      (ts) => set({ editorSaving: false, editorLastSavedAt: ts }),
+      true,
+    );
+  },
+
+  toggleEditor: () => {
+    get().setEditorOpen(!get().editorSession.isOpen);
+  },
+
+  setEditorHeight: (height) => {
+    const clamped = Math.round(Math.min(720, Math.max(160, height)));
+    const next: EditorSessionState = {
+      ...get().editorSession,
+      height: clamped,
+    };
+    set({ editorSession: next });
+    scheduleEditorPersist(
+      next,
+      (ts) => set({ editorSaving: false, editorLastSavedAt: ts }),
+      false,
+    );
+  },
+
+  toggleEditorWordWrap: () => {
+    const next: EditorSessionState = {
+      ...get().editorSession,
+      wordWrap: !get().editorSession.wordWrap,
+    };
+    set({ editorSession: next });
+    scheduleEditorPersist(
+      next,
+      (ts) => set({ editorSaving: false, editorLastSavedAt: ts }),
+      true,
+    );
+  },
+
+  createEditorTab: (opts) => {
+    const cur = get().editorSession;
+    const title = opts?.title?.trim() || nextAvailableUntitledTitle(cur.tabs);
+    const newTab: EditorTabSnapshot = {
+      id: createId("draft"),
+      title,
+      content: opts?.content ?? "",
+      language: opts?.language ?? "plain",
+      filePath: null,
+      dirty: false,
+      cursorPos: 0,
+      updatedAt: Date.now(),
+    };
+    const next: EditorSessionState = {
+      ...cur,
+      isOpen: true,
+      activeTabId: newTab.id,
+      nextUntitledSeq: cur.tabs.length + 2,
+      tabs: [...cur.tabs, newTab],
+    };
+    set({ editorSession: next, editorSaving: true });
+    scheduleEditorPersist(
+      next,
+      (ts) => set({ editorSaving: false, editorLastSavedAt: ts }),
+      true,
+    );
+  },
+
+  closeEditorTab: (tabId) => {
+    const cur = get().editorSession;
+    const idx = cur.tabs.findIndex((t) => t.id === tabId);
+    if (idx === -1) return;
+
+    const closingTab = cur.tabs[idx];
+    const hasContent = closingTab.content.trim().length > 0;
+    let closedHistory = cur.closedHistory ?? [];
+    let undoToast: { historyId: string; title: string } | null = null;
+
+    // 方案 A：只要关闭的标签包含实际内容，自动存入持久化「最近关闭」回收站（最多 20 条）
+    if (hasContent) {
+      const archived: ClosedEditorTab = {
+        id: createId("closed"),
+        title: closingTab.title,
+        content: closingTab.content,
+        language: closingTab.language,
+        filePath: closingTab.filePath,
+        dirty: closingTab.dirty,
+        closedAt: Date.now(),
+      };
+      closedHistory = [archived, ...closedHistory].slice(0, 20);
+      undoToast = { historyId: archived.id, title: archived.title };
+    }
+
+    const remaining = cur.tabs.filter((t) => t.id !== tabId);
+    let next: EditorSessionState;
+    if (remaining.length === 0) {
+      // 方案 1：关闭最后一个标签时自动收起底部编辑器，并重置为干净的「未命名-1」待命
+      const fresh: EditorTabSnapshot = {
+        id: createId("draft"),
+        title: "未命名-1",
+        content: "",
+        language: "plain",
+        filePath: null,
+        dirty: false,
+        cursorPos: 0,
+        updatedAt: Date.now(),
+      };
+      next = {
+        ...cur,
+        isOpen: false,
+        activeTabId: fresh.id,
+        nextUntitledSeq: 2,
+        tabs: [fresh],
+        closedHistory,
+      };
+    } else {
+      const nextActive =
+        cur.activeTabId === tabId
+          ? remaining[Math.max(0, idx - 1)].id
+          : cur.activeTabId;
+      next = {
+        ...cur,
+        activeTabId: nextActive,
+        tabs: remaining,
+        closedHistory,
+      };
+    }
+
+    set({
+      editorSession: next,
+      editorSaving: true,
+      editorUndoToast: undoToast,
+    });
+    scheduleEditorPersist(
+      next,
+      (ts) => set({ editorSaving: false, editorLastSavedAt: ts }),
+      true,
+    );
+  },
+
+  setActiveEditorTab: (tabId) => {
+    const cur = get().editorSession;
+    if (cur.activeTabId === tabId) return;
+    const next: EditorSessionState = { ...cur, activeTabId: tabId };
+    set({ editorSession: next });
+    scheduleEditorPersist(
+      next,
+      (ts) => set({ editorSaving: false, editorLastSavedAt: ts }),
+      false,
+    );
+  },
+
+  updateEditorTabContent: (tabId, content, cursorPos) => {
+    const cur = get().editorSession;
+    const now = Date.now();
+    const next: EditorSessionState = {
+      ...cur,
+      tabs: cur.tabs.map((t) =>
+        t.id === tabId
+          ? {
+              ...t,
+              content,
+              cursorPos: cursorPos ?? t.cursorPos,
+              dirty: t.filePath ? true : false,
+              updatedAt: now,
+            }
+          : t,
+      ),
+    };
+    set({ editorSession: next, editorSaving: true });
+    scheduleEditorPersist(
+      next,
+      (ts) => set({ editorSaving: false, editorLastSavedAt: ts }),
+      false,
+    );
+  },
+
+  renameEditorTab: (tabId, title) => {
+    const trimmed = title.trim();
+    if (!trimmed) return;
+    const cur = get().editorSession;
+    const next: EditorSessionState = {
+      ...cur,
+      tabs: cur.tabs.map((t) =>
+        t.id === tabId ? { ...t, title: trimmed, updatedAt: Date.now() } : t,
+      ),
+    };
+    set({ editorSession: next, editorSaving: true });
+    scheduleEditorPersist(
+      next,
+      (ts) => set({ editorSaving: false, editorLastSavedAt: ts }),
+      true,
+    );
+  },
+
+  setEditorTabLanguage: (tabId, language) => {
+    const cur = get().editorSession;
+    const next: EditorSessionState = {
+      ...cur,
+      tabs: cur.tabs.map((t) => (t.id === tabId ? { ...t, language } : t)),
+    };
+    set({ editorSession: next });
+    scheduleEditorPersist(
+      next,
+      (ts) => set({ editorSaving: false, editorLastSavedAt: ts }),
+      true,
+    );
+  },
+
+  openDiskFileInEditor: async (path) => {
+    const disk = await sessionBridge.readEditorFile(path);
+    const cur = get().editorSession;
+    const existing = cur.tabs.find((t) => t.filePath === disk.path);
+    if (existing) {
+      const next: EditorSessionState = {
+        ...cur,
+        isOpen: true,
+        activeTabId: existing.id,
+      };
+      set({ editorSession: next });
+      scheduleEditorPersist(
+        next,
+        (ts) => set({ editorSaving: false, editorLastSavedAt: ts }),
+        true,
+      );
+      return;
+    }
+
+    const newTab: EditorTabSnapshot = {
+      id: createId("file"),
+      title: disk.name,
+      content: disk.content,
+      language: disk.language,
+      filePath: disk.path,
+      dirty: false,
+      cursorPos: 0,
+      updatedAt: Date.now(),
+    };
+    const next: EditorSessionState = {
+      ...cur,
+      isOpen: true,
+      activeTabId: newTab.id,
+      tabs: [...cur.tabs, newTab],
+    };
+    set({ editorSession: next, editorSaving: true });
+    scheduleEditorPersist(
+      next,
+      (ts) => set({ editorSaving: false, editorLastSavedAt: ts }),
+      true,
+    );
+  },
+
+  saveEditorTabToDisk: async (tabId, targetPath) => {
+    const cur = get().editorSession;
+    const tab = cur.tabs.find((t) => t.id === tabId);
+    if (!tab) throw new Error("未找到对应编辑器标签");
+    const dest = targetPath?.trim() || tab.filePath;
+    if (!dest) throw new Error("请输入保存路径");
+
+    const savedPath = await sessionBridge.writeEditorFile(dest, tab.content);
+    const name = savedPath.split(/[\\/]/).filter(Boolean).pop() || tab.title;
+    const next: EditorSessionState = {
+      ...cur,
+      tabs: cur.tabs.map((t) =>
+        t.id === tabId
+          ? {
+              ...t,
+              title: name,
+              filePath: savedPath,
+              dirty: false,
+              updatedAt: Date.now(),
+            }
+          : t,
+      ),
+    };
+    set({ editorSession: next });
+    scheduleEditorPersist(
+      next,
+      (ts) => set({ editorSaving: false, editorLastSavedAt: ts }),
+      true,
+    );
+    return savedPath;
+  },
+
+  restoreClosedEditorTab: (historyId) => {
+    const cur = get().editorSession;
+    const history = cur.closedHistory ?? [];
+    if (history.length === 0) return false;
+    const target = historyId
+      ? history.find((h) => h.id === historyId)
+      : history[0];
+    if (!target) return false;
+
+    const nextHistory = history.filter((h) => h.id !== target.id);
+    const restored: EditorTabSnapshot = {
+      id: createId("restored"),
+      title: target.title,
+      content: target.content,
+      language: target.language,
+      filePath: target.filePath,
+      dirty: target.dirty,
+      cursorPos: 0,
+      updatedAt: Date.now(),
+    };
+
+    // 若当前仅剩 1 个全新的空白「未命名-1」占位标签，直接替换它避免多出一个空页
+    const onlyEmptyPlaceholder =
+      cur.tabs.length === 1 &&
+      !cur.tabs[0].filePath &&
+      cur.tabs[0].content.trim() === "";
+
+    const nextTabs = onlyEmptyPlaceholder ? [restored] : [...cur.tabs, restored];
+    const next: EditorSessionState = {
+      ...cur,
+      isOpen: true,
+      activeTabId: restored.id,
+      tabs: nextTabs,
+      closedHistory: nextHistory,
+    };
+    set({
+      editorSession: next,
+      editorSaving: true,
+      editorUndoToast: null,
+    });
+    scheduleEditorPersist(
+      next,
+      (ts) => set({ editorSaving: false, editorLastSavedAt: ts }),
+      true,
+    );
+    return true;
+  },
+
+  deleteClosedEditorTab: (historyId) => {
+    const cur = get().editorSession;
+    const next: EditorSessionState = {
+      ...cur,
+      closedHistory: (cur.closedHistory ?? []).filter((h) => h.id !== historyId),
+    };
+    set({ editorSession: next });
+    scheduleEditorPersist(
+      next,
+      (ts) => set({ editorSaving: false, editorLastSavedAt: ts }),
+      true,
+    );
+  },
+
+  clearClosedEditorHistory: () => {
+    const cur = get().editorSession;
+    const next: EditorSessionState = { ...cur, closedHistory: [] };
+    set({ editorSession: next, editorUndoToast: null });
+    scheduleEditorPersist(
+      next,
+      (ts) => set({ editorSaving: false, editorLastSavedAt: ts }),
+      true,
+    );
+  },
+
+  dismissEditorUndoToast: () => set({ editorUndoToast: null }),
+
+  flushEditorSessionNow: () => {
+    const cur = get().editorSession;
+    scheduleEditorPersist(
+      cur,
+      (ts) => set({ editorSaving: false, editorLastSavedAt: ts }),
+      true,
+    );
+  },
   sendJsonToToolbox: (content) =>
     set({
       toolsOpen: true,

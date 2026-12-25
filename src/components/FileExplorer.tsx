@@ -115,6 +115,7 @@ export function FileExplorer() {
   const getActiveSessionId = useWorkspaceStore((s) => s.getActiveSessionId);
   const writeToActiveTerminal = useWorkspaceStore((s) => s.writeToActiveTerminal);
   const sendJsonToToolbox = useWorkspaceStore((s) => s.sendJsonToToolbox);
+  const openDiskFileInEditor = useWorkspaceStore((s) => s.openDiskFileInEditor);
 
   const theme = resolveTheme(settings.themeId, settings.customThemes);
 
@@ -994,6 +995,29 @@ export function FileExplorer() {
               )}
             </div>
             <div className="flex shrink-0 items-center gap-1">
+              {preview?.kind === "text" && (
+                <button
+                  type="button"
+                  title="在底部多标签编辑器中打开编辑"
+                  onClick={() => {
+                    void openDiskFileInEditor(preview.path)
+                      .then(() => flashToast("已在底部编辑器打开"))
+                      .catch((err) =>
+                        flashToast(
+                          err instanceof Error ? err.message : String(err),
+                        ),
+                      );
+                  }}
+                  className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium transition hover:brightness-110"
+                  style={{
+                    backgroundColor: theme.ui.accentSoft,
+                    color: theme.ui.accent,
+                  }}
+                >
+                  <FileCode2 className="h-3 w-3" />
+                  <span>编辑</span>
+                </button>
+              )}
               {preview?.kind === "text" &&
                 preview.content &&
                 preview.ext === "json" && (
@@ -1135,6 +1159,24 @@ export function FileExplorer() {
                 </span>
               </button>
             </>
+          )}
+          {contextMenu.entry.kind === "file" && (
+            <button
+              type="button"
+              onClick={() => {
+                const p = contextMenu.entry.path;
+                setContextMenu(null);
+                void openDiskFileInEditor(p)
+                  .then(() => flashToast("已在底部编辑器打开"))
+                  .catch((err) =>
+                    flashToast(err instanceof Error ? err.message : String(err)),
+                  );
+              }}
+              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs hover:bg-white/10"
+            >
+              <FileCode2 className="h-3.5 w-3.5" style={{ color: theme.ui.accent }} />
+              <span>在底部编辑器打开</span>
+            </button>
           )}
           <button
             type="button"

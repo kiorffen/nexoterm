@@ -3,6 +3,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   Columns2,
   Command,
+  FileCode2,
   FolderOpen,
   Plus,
   Rows2,
@@ -23,6 +24,7 @@ export function TitleBar() {
   const activeTabId = useWorkspaceStore((s) => s.activeTabId);
   const toolsOpen = useWorkspaceStore((s) => s.toolsOpen);
   const fileExplorerOpen = useWorkspaceStore((s) => s.fileExplorerOpen);
+  const editorOpen = useWorkspaceStore((s) => s.editorSession.isOpen);
 
   const createTab = useWorkspaceStore((s) => s.createTab);
   const closeTab = useWorkspaceStore((s) => s.closeTab);
@@ -30,6 +32,7 @@ export function TitleBar() {
   const splitActivePane = useWorkspaceStore((s) => s.splitActivePane);
   const toggleTools = useWorkspaceStore((s) => s.toggleTools);
   const toggleFileExplorer = useWorkspaceStore((s) => s.toggleFileExplorer);
+  const toggleEditor = useWorkspaceStore((s) => s.toggleEditor);
   const setCommandPaletteOpen = useWorkspaceStore((s) => s.setCommandPaletteOpen);
   const setSettingsOpen = useWorkspaceStore((s) => s.setSettingsOpen);
   const triggerSearchInActivePane = useWorkspaceStore(
@@ -230,6 +233,19 @@ export function TitleBar() {
           }}
         >
           <FolderOpen className="h-3.5 w-3.5" />
+        </button>
+
+        <button
+          type="button"
+          title={`底部文本编辑器 (${isMac ? "⌘⇧E" : "Ctrl+Shift+E"})`}
+          onClick={toggleEditor}
+          className="rounded-md p-1.5 transition hover:bg-white/10"
+          style={{
+            backgroundColor: editorOpen ? theme.ui.accentSoft : "transparent",
+            color: editorOpen ? theme.ui.accent : theme.ui.textMuted,
+          }}
+        >
+          <FileCode2 className="h-3.5 w-3.5" />
         </button>
 
         <button

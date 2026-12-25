@@ -5,6 +5,8 @@ import type {
   CreateSessionConfig,
   DirectoryListing,
   DnsTlsReport,
+  EditorDiskFile,
+  EditorSessionState,
   ExchangeRatesResult,
   ExitIpProbe,
   FilePreviewResult,
@@ -43,6 +45,27 @@ export const DEFAULT_SETTINGS: AppSettings = {
     "America/New_York",
     "Europe/London",
   ],
+};
+
+export const DEFAULT_EDITOR_SESSION: EditorSessionState = {
+  isOpen: false,
+  height: 280,
+  wordWrap: true,
+  activeTabId: "draft-1",
+  nextUntitledSeq: 2,
+  tabs: [
+    {
+      id: "draft-1",
+      title: "未命名-1",
+      content: "",
+      language: "plain",
+      filePath: null,
+      dirty: false,
+      cursorPos: 0,
+      updatedAt: 0,
+    },
+  ],
+  closedHistory: [],
 };
 
 export const sessionBridge = {
@@ -236,5 +259,53 @@ export const sessionBridge = {
 
   async openWithDefaultApp(path: string): Promise<void> {
     await invoke("open_with_default_app", { path });
+  },
+
+  async loadEditorSession(): Promise<EditorSessionState> {
+    if (!isTauriRuntime()) {
+      const raw = localStorage.getItem("nexoterm.editor.session");
+      if (raw) {
+        try {
+          const parsed = JSON.parse(raw) as EditorSessionState;
+          if (parsed.tabs?.length) return parsed;
+        } catch {
+          return DEFAULT_EDITOR_SESSION;
+        }
+      }
+      return DEFAULT_EDITOR_SESSION;
+    }
+    try {
+      const loaded = await invoke<EditorSessionState>("load_editor_session");
+      if (!loaded.tabs?.length) return DEFAULT_EDITOR_SESSION;
+      return {
+        ...DEFAULT_EDITOR_SESSION,
+        ...loaded,
+        closedHistory: loaded.closedHistory ?? [],
+      };
+    } catch {
+      return DEFAULT_EDITOR_SESSION;
+    }
+  },
+
+  async saveEditorSession(state: EditorSessionState): Promise<void> {
+    if (!isTauriRuntime()) {
+      localStorage.setItem("nexoterm.editor.session", JSON.stringify(state));
+      return;
+    }
+    await invoke("save_editor_session", { state });
+  },
+
+  async readEditorFile(path: string): Promise<EditorDiskFile> {
+    if (!isTauriRuntime()) {
+      throw new Error("请在 NexoTerm 桌面端中打开本地磁盘文件");
+    }
+    return invoke<EditorDiskFile>("read_editor_file", { path });
+  },
+
+  async writeEditorFile(path: string, content: string): Promise<string> {
+    if (!isTauriRuntime()) {
+      throw new Error("请在 NexoTerm 桌面端中保存本地磁盘文件");
+    }
+    return invoke<string>("write_editor_file", { path, content });
   },
 };

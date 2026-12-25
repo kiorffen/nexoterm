@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { BottomEditor } from "./components/BottomEditor";
 import { CommandPalette } from "./components/CommandPalette";
 import { FileExplorer } from "./components/FileExplorer";
 import { SettingsModal } from "./components/SettingsModal";
@@ -26,6 +27,11 @@ export default function App() {
   const setSettingsOpen = useWorkspaceStore((s) => s.setSettingsOpen);
   const toggleTools = useWorkspaceStore((s) => s.toggleTools);
   const toggleFileExplorer = useWorkspaceStore((s) => s.toggleFileExplorer);
+  const toggleEditor = useWorkspaceStore((s) => s.toggleEditor);
+  const closeEditorTab = useWorkspaceStore((s) => s.closeEditorTab);
+  const restoreClosedEditorTab = useWorkspaceStore(
+    (s) => s.restoreClosedEditorTab,
+  );
   const triggerSearchInActivePane = useWorkspaceStore(
     (s) => s.triggerSearchInActivePane,
   );
@@ -50,6 +56,12 @@ export default function App() {
       const primary = isMac ? e.metaKey : e.ctrlKey && e.shiftKey;
       const key = e.key.toLowerCase();
 
+      if (isMac && e.metaKey && e.shiftKey && key === "t") {
+        e.preventDefault();
+        restoreClosedEditorTab();
+        return;
+      }
+
       if (primary && !e.shiftKey && key === "t") {
         e.preventDefault();
         createTab();
@@ -58,7 +70,14 @@ export default function App() {
 
       if (primary && !e.shiftKey && key === "w") {
         e.preventDefault();
+        const inEditor = Boolean(
+          document.activeElement?.closest("[data-bottom-editor='true']"),
+        );
         const state = useWorkspaceStore.getState();
+        if (inEditor && state.editorSession.isOpen) {
+          closeEditorTab(state.editorSession.activeTabId);
+          return;
+        }
         const tab = state.tabs.find((t) => t.id === state.activeTabId);
         if (tab) closePane(tab.id, tab.activePaneId);
         return;
@@ -97,7 +116,11 @@ export default function App() {
 
       if ((isMac ? e.metaKey : e.ctrlKey) && key === "e") {
         e.preventDefault();
-        toggleFileExplorer();
+        if (e.shiftKey) {
+          toggleEditor();
+        } else {
+          toggleFileExplorer();
+        }
         return;
       }
 
@@ -173,6 +196,9 @@ export default function App() {
     setCommandPaletteOpen,
     toggleTools,
     toggleFileExplorer,
+    toggleEditor,
+    closeEditorTab,
+    restoreClosedEditorTab,
     triggerSearchInActivePane,
     setSettingsOpen,
     updateSettings,
@@ -222,6 +248,9 @@ export default function App() {
 
         <ToolsDrawer />
       </div>
+
+      {/* 方案 A：全宽底部多标签文本编辑器（Sublime Hot Exit 风格，与左右抽屉互不冲突） */}
+      <BottomEditor />
 
       <StatusBar />
       <CommandPalette />

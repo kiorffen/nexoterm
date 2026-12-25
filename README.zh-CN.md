@@ -18,8 +18,9 @@
 
 <p align="center">
   <a href="https://github.com/kiorffen/nexoterm/releases"><img src="https://img.shields.io/github/v/release/kiorffen/nexoterm?style=flat-square&color=38bdf8" alt="Release" /></a>
-  <img src="https://img.shields.io/badge/macOS%20DMG-2.29%20MiB-34d399?style=flat-square" alt="Bundle Size" />
+  <img src="https://img.shields.io/badge/macOS%20DMG-2.51%20MiB-34d399?style=flat-square" alt="Bundle Size" />
   <img src="https://img.shields.io/badge/%E5%86%85%E7%BD%AE%E5%B7%A5%E5%85%B7-20%20%E6%AC%BE-fbbf24?style=flat-square" alt="20 Built-in Tools" />
+  <img src="https://img.shields.io/badge/%E5%BA%95%E9%83%A8%E7%BC%96%E8%BE%91%E5%99%A8-Hot%20Exit-c084fc?style=flat-square" alt="Hot-Exit Editor" />
   <img src="https://img.shields.io/badge/Tauri%20v2-Rust-f97316?style=flat-square" alt="Tauri v2" />
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-a78bfa?style=flat-square" alt="MIT License" /></a>
 </p>
@@ -34,7 +35,7 @@
 
 | 对比维度 | **NexoTerm (Tauri v2 + Rust)** | 常见 Electron 现代终端（如 Tabby / Hyper） |
 | :--- | :--- | :--- |
-| **安装包体积 (macOS DMG)** | **~2.29 MiB**（`.app` 约 **4.2 MiB**） | ~130 – 200+ MiB |
+| **安装包体积 (macOS DMG)** | **~2.51 MiB**（`.app` 约 **4.4 MiB**） | ~130 – 200+ MiB |
 | **常驻内存占用 (空闲)** | **~40 – 80 MiB** | ~200 – 450+ MiB |
 | **冷启动速度** | **毫秒级瞬开** | ~1.5 – 4 秒 |
 | **PTY 底层引擎** | Rust 原生 `portable-pty` + 二进制流 `Channel` | Node.js `node-pty` (C++ 原生扩展) |
@@ -79,16 +80,22 @@
   - **世界时钟（自定义 5 城）**：默认 **上海、新加坡、洛杉矶、华盛顿（美东 DC）、伦敦** 5 城卡片，自动识别欧美夏令时（`DST`）、50+ 全球城市自由替换持久化与 **跨时区对照滑块（-12h ~ +12h）**。
   - **中国签证免签国家列表**：双视角速查——**中国护照出境（62 项）**覆盖互免/单方面免签/落地签/电子签，以及**外籍来华免签**（30 天单方面免签 50 国 + 240h 过境免签 57 国）。
 
-### 3. 无损递归分屏引擎
+### 3. Sublime 风格底部多标签文本编辑器 + 异常恢复（`⌘⇧E` / `Ctrl+Shift+E`）
+点击右上角单色线性文档图标或按 `⌘⇧E`，在窗口最下方**横跨全宽展开**（支持顶部拖拽调高与一键大视野模式 `⤢`），与左侧文件管理器、中间终端、右侧 20 合 1 工具箱构成**四向互不冲突工作台**：
+- **Sublime Hot Exit 异常退出自动恢复**：编辑后 350ms 自动通过 Rust 后端原子写入（`.tmp` + `sync_all` + `rename`）持久化至 `scratchpad/session.json`。无论正常关闭还是异常崩溃强杀，重启后所有未保存草稿、本地文件修改、标签顺序、语言与高度 **100% 自动恢复**。
+- **无打扰「最近关闭」持久化回收站（`⌘⇧T`）**：关闭任意有内容标签不弹烦人确认框，自动存入持久化回收站（最多保留 20 条，重启不丢）并在底栏弹出 5.5 秒 **撤销恢复** 条；关闭最后一个标签自动收起抽屉并重置为最小空号 `未命名-1`。
+- **轻量 CodeMirror 6 内核 + 全工作台打通**：支持行号、括号匹配、**`⌘D` 多光标编辑**、**`⌘F` 查找替换**、自动换行及 **11 种语言语法高亮**（Plain / JSON / JS / TS / Python / SQL / YAML / Markdown / HTML / CSS / Shell）；支持从左侧文件管理器一键打开编辑、`⌘S` 保存/另存为、一键**发送到当前终端执行**以及一键送入右侧 JSON 分析器。
+
+### 4. 无损递归分屏引擎
 - 支持任意层级水平（`⌘⇧D`）与垂直（`⌘D`）分屏及拖拽平滑调节比例。
 - 采用布局计算与扁平渲染解耦架构：**新增分屏或关闭分屏绝不会卸载重建已有终端**，历史输出与正在运行的进程 100% 保留不中断。
 
-### 4. 11 套经典配色 + 可视化主题工坊
+### 5. 11 套经典配色 + 可视化主题工坊
 - 内置 11 套精选暗夜与浅色主题：**Midnight Aurora**、**Solarized Dark**、**Solarized Light**、**Dracula**、**One Dark Pro**、**Gruvbox Dark**、**Obsidian Emerald**、**Tokyo Night**、**Catppuccin Mocha**、**Nord Frost**、**Daylight Paper**。
 - 内置 **定制主题工坊**（`⌘,`）：可复制任意预设二次微调、实时预览终端、自定义核心色（外壳自动联动）与完整 16 色 ANSI 调色板，支持 **JSON 一键导入导出**（兼容 NexoTerm / Windows Terminal / xterm 配色格式）。
 - 默认采用经典 **方块光标 (`Block`)**（失焦显示镂空方块），可在设置或 `⌘K` 命令面板实时切换竖线/下划线。
 
-### 5. macOS 原生质感与可扩展架构
+### 6. macOS 原生质感与可扩展架构
 - 极简纯图标顶栏、原生精准居中的 `Overlay` 交通灯、标题栏任意空白区拖拽与双击最大化/还原。
 - Rust 后端抽象统一 `ActiveSession` Trait，方便后续平滑扩展 **SSH、SFTP、Docker、串口与 AI 助手**。
 
@@ -129,6 +136,8 @@
 | 切换相邻分屏 | `⌘ [` / `⌘ ]` | `Ctrl + Shift + [` / `]` |
 | 快速切换标签页 | `⌘ 1` ~ `⌘ 9` | 点击标签 |
 | 打开 / 关闭文件管理器 | `⌘ E` | `Ctrl + E` |
+| 展开 / 收起底部多标签编辑器 | `⌘ ⇧ E` | `Ctrl + Shift + E` |
+| 恢复最近关闭的有内容草稿 | `⌘ ⇧ T` | `Ctrl + Shift + T`（编辑器内） |
 | 打开 / 关闭开发者工具箱 | `⌘ J` | `Ctrl + J` |
 | 打开命令面板 | `⌘ K` | `Ctrl + K` |
 | 终端输出搜索 | `⌘ F` | `Ctrl + Shift + F` |
@@ -142,15 +151,16 @@
 ```text
 nexoterm/
 ├── src/                      # React 19 + TypeScript + Tailwind v4 前端
-│   ├── components/           # TitleBar / FileExplorer / SplitPaneContainer / TerminalPane / CommandPalette / SettingsModal
+│   ├── components/           # TitleBar / FileExplorer / BottomEditor (CodeMirror 6) / SplitPaneContainer / TerminalPane / CommandPalette / SettingsModal
 │   │   └── tools/            # ToolsDrawer + ToolRegistry 启动器 + 20 款内置工具（网络 / 编解码 / 开发 / 金融 / 生活）
 │   ├── core/                 # Tauri IPC 会话与工具通信桥 (sessionBridge)
 │   ├── data/                 # 内置结构化离线参考数据（中国出入境免签列表等）
-│   ├── store/                # Zustand 工作区状态与递归分屏树管理
+│   ├── store/                # Zustand 工作区状态、Hot Exit 编辑器会话与递归分屏树管理
 │   ├── themes/               # 11 套内置主题 + 主题工坊颜色派生与 JSON 导入解析
 │   └── types/                # 完整 TypeScript 类型定义
 ├── src-tauri/                # Rust (Tauri v2) 原生后端
 │   ├── src/session/          # ActiveSession 统一抽象 + 跨平台 LocalPtySession (portable-pty + 实时 CWD)
+│   ├── src/editor.rs         # Hot Exit 原子持久化草稿引擎与本地文本安全读写
 │   ├── src/fs_manager.rs     # 原生本地文件浏览、文本/图片预览与系统废纸篓安全删除
 │   ├── src/tools.rs          # 原生异步工具服务（本机端口管理 / DoH+SSL 证书 / WHOIS / IP 纯净度 / BIN / 双源汇率）
 │   ├── src/settings.rs       # 跨平台 JSON 配置持久化（主题 / 置顶工具与目录 / 世界时钟 5 城）
@@ -189,6 +199,7 @@ npm run tauri:build
 - [x] 11 套经典主题 + 可视化定制主题工坊（JSON 导入导出）+ 方块光标
 - [x] 内置 20 合 1 工具箱（`⌘J`）与 `⊞ 全部 (20)` 启动器 / `★` 自由置顶：本机端口管理、DNS/SSL 证书体检、IP 纯净度、WHOIS、CIDR、JSON、JWT、URL、Base64、智能 Diff、Cron、Hash/密码/UUID、正则实验室、时间戳、个税、房贷/复利、汇率、BIN、5 城世界时钟、中国签证免签列表
 - [x] 内置文件管理器（`⌘E`）：终端双向路径同步、收藏目录 `⌘K` 秒切、文本/图片预览与废纸篓安全删除
+- [x] 内置底部多标签文本编辑器（`⌘⇧E`）：CodeMirror 6（11 种高亮 / `⌘D` 多光标 / `⌘F` 查找替换）、Rust 原子 Hot Exit 崩溃自动恢复与持久化「最近关闭」回收站（`⌘⇧T`）
 - [ ] SSH 主机管理器（密钥 / `~/.ssh/config` 导入 / 跳板机）与 SFTP 远程文件浏览
 - [ ] 快捷命令片段库与插件扩展 API
 - [ ] AI 终端助手（自然语言转命令、报错智能解释）

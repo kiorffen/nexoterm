@@ -292,3 +292,54 @@ export interface QuickLocation {
   label: string;
   path: string;
 }
+
+export type EditorLanguageId =
+  | "plain"
+  | "json"
+  | "javascript"
+  | "typescript"
+  | "python"
+  | "sql"
+  | "yaml"
+  | "markdown"
+  | "html"
+  | "css"
+  | "shell";
+
+export interface EditorTabSnapshot {
+  id: string;
+  title: string;
+  content: string;
+  language: EditorLanguageId;
+  filePath: string | null;
+  dirty: boolean;
+  cursorPos: number;
+  updatedAt: number;
+}
+
+export interface ClosedEditorTab {
+  id: string;
+  title: string;
+  content: string;
+  language: EditorLanguageId;
+  filePath: string | null;
+  dirty: boolean;
+  closedAt: number;
+}
+
+export interface EditorSessionState {
+  isOpen: boolean;
+  height: number;
+  wordWrap: boolean;
+  activeTabId: string;
+  nextUntitledSeq: number;
+  tabs: EditorTabSnapshot[];
+  closedHistory: ClosedEditorTab[];
+}
+
+export interface EditorDiskFile {
+  path: string;
+  name: string;
+  content: string;
+  language: EditorLanguageId;
+}
