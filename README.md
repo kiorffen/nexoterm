@@ -68,7 +68,7 @@ curl -fsSL https://raw.githubusercontent.com/kiorffen/nexoterm/main/install.sh |
 ### 1. Built-in File Explorer with Two-Way Terminal Sync (`⌘E` / `Ctrl+E`)
 Toggle a sleek resizable left sidebar that coexists cleanly alongside the terminal and right-hand Toolbox (creating a true 3-pane workspace):
 - **Two-Way Directory Sync**: Jump the active terminal directly into any browsed folder (`cd`), open a new tab at that directory, or pull the active shell's live working directory back into the explorer (`⌖`) without touching your `.zshrc`.
-- **Rapid Directory Navigation**: Editable breadcrumb address bar (supports `~/` expansion), Back/Forward history, **Pinned Directory Bookmarks (★)** synced with `⌘K` Command Palette for instant terminal `cd`, plus quick filter, sorting, and `.*` dotfiles toggle.
+- **Rapid Directory Navigation**: Editable breadcrumb address bar (supports `~/` expansion), Back/Forward history, a clean grouped **★ Bookmarks & System Locations** matte popover synced with `⌘K` Command Palette for instant terminal `cd`, plus quick filter, sorting, and `.*` dotfiles toggle.
 - **Instant Preview & Toolbox Handoff**: Preview code, configs, logs, and images (PNG/JPG/WebP/SVG) inline; send any `.json` file straight into the right-hand **JSON Serialization Analyzer** in one click, or insert safely-quoted paths (`↵`) into your shell cursor.
 - **Safe File Operations**: Create folders, rename inline, reveal in Finder/Explorer, open with default app, and safely move items to the OS Trash with confirmation.
 
@@ -86,7 +86,7 @@ Slide open a resizable side drawer right next to your active terminal (plus one-
   - **URL Encode / Decode**: Dual `encodeURIComponent` / `encodeURI` modes, swap & auto-parsed Query Parameters key-value table.
   - **Base64 Encode / Decode**: Full UTF-8 support, URL-Safe toggle, swap & inline preview for `data:image/...` Data URIs.
 - **Developer (5 Tools)**:
-  - **Text / JSON Smart Diff**: Line-level LCS diff with **one-click JSON key-sorted normalization**, ignore-whitespace & changes-only filter.
+  - **Text / JSON Smart Diff**: **Side-by-Side (split) & Unified** view modes with **inline character-level change highlighting**, **one-click JSON key-sorted normalization**, collapsible input area, unchanged-block folding & ignore-whitespace filter.
   - **Cron Expression Studio**: Standard 5-field & 6-field (seconds) human-readable translation, presets & next 10 run timestamps (Local / UTC).
   - **Hash / Password & UUID Kit**: Local `MD5 / SHA-1 / SHA-256 / SHA-384 / SHA-512 / HMAC-SHA256`, CSPRNG strong password generator, **UUID v4 & UUID v7** and 256-bit hex secrets.
   - **Regex Lab**: Real-time match highlighting, capture-group table, `g/i/m/s` flags & built-in common pattern templates.

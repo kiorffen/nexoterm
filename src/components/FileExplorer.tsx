@@ -129,6 +129,7 @@ export function FileExplorer() {
   const [filterText, setFilterText] = useState("");
   const [sortBy, setSortBy] = useState<SortBy>("name");
   const [sortMenuOpen, setSortMenuOpen] = useState(false);
+  const [bookmarksOpen, setBookmarksOpen] = useState(false);
   const [quickLocations, setQuickLocations] = useState<QuickLocation[]>([]);
 
   // 浏览器式前进/后退历史栈
@@ -219,16 +220,17 @@ export function FileExplorer() {
     }
   };
 
-  // 点击页面其他位置收起右键菜单与排序下拉菜单
+  // 点击页面其他位置收起右键菜单、排序菜单与书签弹层
   useEffect(() => {
-    if (!contextMenu && !sortMenuOpen) return;
+    if (!contextMenu && !sortMenuOpen && !bookmarksOpen) return;
     const close = () => {
       setContextMenu(null);
       setSortMenuOpen(false);
+      setBookmarksOpen(false);
     };
     window.addEventListener("click", close);
     return () => window.removeEventListener("click", close);
-  }, [contextMenu, sortMenuOpen]);
+  }, [contextMenu, sortMenuOpen, bookmarksOpen]);
 
   // 同步当前激活终端的实时工作目录到文件管理器
   const handleSyncFromTerminal = async () => {
@@ -657,10 +659,177 @@ export function FileExplorer() {
           </button>
         </div>
 
-        {/* 快速过滤 + 排序 */}
-        <div className="flex items-center gap-1.5">
+        {/* 快捷书签弹层入口 + 快速过滤 + 排序（方案 A：头部精简为 3 行，彻底告别杂乱混排截断） */}
+        <div className="relative flex items-center gap-1.5">
+          <div className="shrink-0" onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              title="我的收藏与系统常用位置（已同步至 ⌘K 秒切）"
+              onClick={() => {
+                setSortMenuOpen(false);
+                setBookmarksOpen((v) => !v);
+              }}
+              className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-[11px] font-medium transition hover:brightness-110"
+              style={{
+                backgroundColor: bookmarksOpen
+                  ? theme.ui.accentSoft
+                  : theme.ui.elevatedBg,
+                border: `1px solid ${bookmarksOpen ? theme.ui.accent : theme.ui.border}`,
+                color: bookmarksOpen ? theme.ui.accent : theme.ui.textPrimary,
+              }}
+            >
+              <Star
+                className="h-3 w-3 shrink-0 text-amber-400"
+                fill={settings.pinnedDirs.length > 0 ? "#fbbf24" : "none"}
+              />
+              <span>书签</span>
+              {settings.pinnedDirs.length > 0 && (
+                <span className="font-mono text-[10px] opacity-70">
+                  {settings.pinnedDirs.length}
+                </span>
+              )}
+            </button>
+
+            {bookmarksOpen && (
+              <div
+                className="absolute right-0 left-0 top-8 z-40 space-y-2.5 rounded-xl p-2.5 shadow-2xl"
+                style={{
+                  backgroundColor: theme.ui.elevatedBg,
+                  border: `1px solid ${theme.ui.border}`,
+                  color: theme.ui.textPrimary,
+                }}
+              >
+                {/* 上半区：我的收藏目录 */}
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between px-1 text-[10px]">
+                    <span className="inline-flex items-center gap-1 font-semibold text-amber-400">
+                      <Star className="h-2.5 w-2.5" fill="#fbbf24" />
+                      <span>我的收藏 ({settings.pinnedDirs.length})</span>
+                    </span>
+                    <span className="opacity-50">同步至 ⌘K 秒切</span>
+                  </div>
+
+                  {settings.pinnedDirs.length === 0 ? (
+                    <div className="py-3 text-center text-[11px] opacity-50">
+                      暂无收藏，点击地址栏右侧 ☆ 即可添加
+                    </div>
+                  ) : (
+                    <div className="max-h-40 space-y-0.5 overflow-y-auto pr-0.5">
+                      {settings.pinnedDirs.map((dir) => {
+                        const label =
+                          dir.split(/[\\/]/).filter(Boolean).pop() || dir;
+                        const active = listing?.path === dir;
+                        return (
+                          <div
+                            key={`pin-${dir}`}
+                            onClick={() => {
+                              setBookmarksOpen(false);
+                              void loadDir(dir);
+                            }}
+                            title={dir}
+                            className="group relative flex h-9 cursor-pointer items-center justify-between gap-2 rounded-lg px-2 transition-colors hover:bg-white/10"
+                            style={{
+                              backgroundColor: active
+                                ? theme.ui.accentSoft
+                                : "transparent",
+                            }}
+                          >
+                            <div className="min-w-0 flex-1 pr-12">
+                              <div
+                                className="truncate text-[11px] font-medium leading-tight"
+                                style={{
+                                  color: active
+                                    ? theme.ui.accent
+                                    : theme.ui.textPrimary,
+                                }}
+                              >
+                                {label}
+                              </div>
+                              <div className="mt-0.5 truncate font-mono text-[9px] leading-tight opacity-50">
+                                {dir}
+                              </div>
+                            </div>
+                            <div className="pointer-events-none absolute right-1.5 flex items-center gap-0.5 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100">
+                              <button
+                                type="button"
+                                title="在终端中 cd 到此目录"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setBookmarksOpen(false);
+                                  void handleCdInTerminal(dir);
+                                }}
+                                className="rounded px-1.5 py-0.5 font-mono text-[10px] font-medium transition hover:brightness-110"
+                                style={{
+                                  backgroundColor: theme.ui.accentSoft,
+                                  color: theme.ui.accent,
+                                }}
+                              >
+                                cd
+                              </button>
+                              <button
+                                type="button"
+                                title="取消收藏"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  togglePinnedDir(dir);
+                                }}
+                                className="rounded p-1 opacity-65 transition hover:bg-white/15 hover:text-red-400 hover:opacity-100"
+                              >
+                                <X className="h-3 w-3" />
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                <div
+                  className="h-[1px]"
+                  style={{ backgroundColor: theme.ui.border }}
+                />
+
+                {/* 下半区：系统常用位置（规整 2 列哑光网格，绝不截断） */}
+                <div className="space-y-1.5">
+                  <div className="px-1 text-[10px] font-semibold opacity-60">
+                    系统常用位置
+                  </div>
+                  <div className="grid grid-cols-2 gap-1">
+                    {quickLocations.map((loc) => {
+                      const active = listing?.path === loc.path;
+                      return (
+                        <button
+                          key={loc.path}
+                          type="button"
+                          title={loc.path}
+                          onClick={() => {
+                            setBookmarksOpen(false);
+                            void loadDir(loc.path);
+                          }}
+                          className="h-7 truncate rounded-lg px-2 text-left text-[11px] font-medium transition hover:brightness-115"
+                          style={{
+                            backgroundColor: active
+                              ? theme.ui.accentSoft
+                              : theme.ui.surfaceBg,
+                            color: active
+                              ? theme.ui.accent
+                              : theme.ui.textPrimary,
+                            border: `1px solid ${active ? theme.ui.accent : theme.ui.border}`,
+                          }}
+                        >
+                          {loc.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
           <div
-            className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-2 py-1"
+            className="flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-md px-2"
             style={{
               backgroundColor: theme.ui.elevatedBg,
               border: `1px solid ${theme.ui.border}`,
@@ -687,8 +856,11 @@ export function FileExplorer() {
           <div className="relative shrink-0" onClick={(e) => e.stopPropagation()}>
             <button
               type="button"
-              onClick={() => setSortMenuOpen((v) => !v)}
-              className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] transition hover:brightness-110"
+              onClick={() => {
+                setBookmarksOpen(false);
+                setSortMenuOpen((v) => !v);
+              }}
+              className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-[11px] transition hover:brightness-110"
               style={{
                 backgroundColor: theme.ui.elevatedBg,
                 border: `1px solid ${sortMenuOpen ? theme.ui.accent : theme.ui.border}`,
@@ -742,55 +914,6 @@ export function FileExplorer() {
               </div>
             )}
           </div>
-        </div>
-
-        {/* 收藏目录 + 系统快捷入口条 */}
-        <div className="no-scrollbar flex items-center gap-1 overflow-x-auto whitespace-nowrap">
-          {settings.pinnedDirs.map((dir) => {
-            const label = dir.split(/[\\/]/).filter(Boolean).pop() || dir;
-            const active = listing?.path === dir;
-            return (
-              <button
-                key={`pin-${dir}`}
-                type="button"
-                title={dir}
-                onClick={() => void loadDir(dir)}
-                className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium transition hover:brightness-115"
-                style={{
-                  backgroundColor: active
-                    ? theme.ui.accentSoft
-                    : theme.ui.elevatedBg,
-                  color: active ? theme.ui.accent : theme.ui.textPrimary,
-                  border: `1px solid ${active ? theme.ui.accent : theme.ui.border}`,
-                }}
-              >
-                <Star className="h-2.5 w-2.5 text-amber-400" fill="#fbbf24" />
-                <span>{label}</span>
-              </button>
-            );
-          })}
-          {quickLocations.map((loc) => {
-            if (settings.pinnedDirs.includes(loc.path)) return null;
-            const active = listing?.path === loc.path;
-            return (
-              <button
-                key={loc.path}
-                type="button"
-                title={loc.path}
-                onClick={() => void loadDir(loc.path)}
-                className="shrink-0 rounded px-1.5 py-0.5 text-[10px] transition hover:brightness-115"
-                style={{
-                  backgroundColor: active
-                    ? theme.ui.accentSoft
-                    : theme.ui.elevatedBg,
-                  color: active ? theme.ui.accent : theme.ui.textMuted,
-                  border: `1px solid ${theme.ui.border}`,
-                }}
-              >
-                {loc.label}
-              </button>
-            );
-          })}
         </div>
       </div>
 

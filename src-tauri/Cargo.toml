@@ -1,6 +1,6 @@
 [package]
 name = "nexoterm"
-version = "0.6.0"
+version = "0.6.1"
 description = "NexoTerm - Lightweight, extensible modern terminal with built-in developer toolbox"
 edition = "2021"
 license = "MIT"
