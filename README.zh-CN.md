@@ -43,6 +43,24 @@
 
 ---
 
+## 快速安装（macOS Apple Silicon）
+
+### 方式一：一行命令自动安装 / 升级（推荐，彻底免“已损坏”弹窗）
+自动下载最新 Release DMG、安装至 `/Applications` 并自动移除 macOS 浏览器下载隔离标记：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/kiorffen/nexoterm/main/install.sh | bash
+```
+
+### 方式二：手动下载 DMG 安装包
+1. 前往 [GitHub Releases](https://github.com/kiorffen/nexoterm/releases/latest) 下载最新的 `NexoTerm_*_aarch64.dmg`，将 **NexoTerm** 拖入右侧 **Applications（应用程序）** 文件夹。
+2. **如首次打开提示「“NexoTerm”已损坏，无法打开」**：并非安装包损坏，而是开源免费软件未购买苹果付费公证证书触发了 macOS 浏览器下载隔离机制（Gatekeeper）。打开系统终端执行一次以下命令即可永久解决：
+   ```bash
+   xattr -cr /Applications/NexoTerm.app
+   ```
+
+---
+
 ## 核心亮点
 
 ### 1. 内置文件管理器与终端双向路径联动（`⌘E` / `Ctrl+E`）

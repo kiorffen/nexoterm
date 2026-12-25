@@ -45,6 +45,24 @@ Most modern web-tech terminals (like Electron-based emulators) ship an entire Ch
 
 ---
 
+## Quick Install (macOS Apple Silicon)
+
+### Option 1: One-Line Installer (Recommended — No Gatekeeper Warning)
+Automatically downloads the latest DMG from GitHub Releases, installs `NexoTerm.app` to `/Applications`, and clears the macOS download quarantine flag:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/kiorffen/nexoterm/main/install.sh | bash
+```
+
+### Option 2: Manual DMG Download
+1. Download the latest `NexoTerm_*_aarch64.dmg` from [GitHub Releases](https://github.com/kiorffen/nexoterm/releases/latest) and drag **NexoTerm** into **Applications**.
+2. Because this open-source build is not notarized with a paid Apple Developer ID, macOS may show **"NexoTerm is damaged and can't be opened"** when downloaded via a browser. This is normal Gatekeeper quarantine behavior — run once in Terminal to fix permanently:
+   ```bash
+   xattr -cr /Applications/NexoTerm.app
+   ```
+
+---
+
 ## Key Highlights
 
 ### 1. Built-in File Explorer with Two-Way Terminal Sync (`⌘E` / `Ctrl+E`)
