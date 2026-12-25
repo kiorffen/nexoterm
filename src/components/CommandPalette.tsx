@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Search } from "lucide-react";
-import { getThemeById, THEME_PRESETS } from "../themes/presets";
+import { getAllThemes, resolveTheme } from "../themes/presets";
 import { useWorkspaceStore } from "../store/useWorkspaceStore";
 import type { CommandItem } from "../types/terminal";
 
@@ -23,7 +23,7 @@ export function CommandPalette() {
     (s) => s.triggerSearchInActivePane,
   );
 
-  const theme = getThemeById(settings.themeId);
+  const theme = resolveTheme(settings.themeId, settings.customThemes);
   const isMac = systemInfo.platform === "macos";
 
   const [query, setQuery] = useState("");
@@ -119,6 +119,27 @@ export function CommandPalette() {
         run: () => updateSettings({ fontSize: 13 }),
       },
       {
+        id: "cursor.block",
+        title: "切换光标样式：方块 (Block)",
+        category: "外观",
+        keywords: ["cursor", "block", "方块", "光标"],
+        run: () => updateSettings({ cursorStyle: "block" }),
+      },
+      {
+        id: "cursor.bar",
+        title: "切换光标样式：竖线 (Bar)",
+        category: "外观",
+        keywords: ["cursor", "bar", "竖线", "光标"],
+        run: () => updateSettings({ cursorStyle: "bar" }),
+      },
+      {
+        id: "cursor.underline",
+        title: "切换光标样式：下划线 (Underline)",
+        category: "外观",
+        keywords: ["cursor", "underline", "下划线", "光标"],
+        run: () => updateSettings({ cursorStyle: "underline" }),
+      },
+      {
         id: "settings.open",
         title: "打开偏好设置",
         category: "系统",
@@ -128,7 +149,9 @@ export function CommandPalette() {
       },
     ];
 
-    const themeCommands: CommandItem[] = THEME_PRESETS.map((preset) => ({
+    const themeCommands: CommandItem[] = getAllThemes(
+      settings.customThemes,
+    ).map((preset) => ({
       id: `theme.${preset.id}`,
       title: `切换配色主题：${preset.name}`,
       category: "主题",
@@ -149,6 +172,7 @@ export function CommandPalette() {
     triggerSearchInActivePane,
     updateSettings,
     settings.fontSize,
+    settings.customThemes,
     setSettingsOpen,
   ]);
 

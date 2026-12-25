@@ -1,3 +1,5 @@
+import type React from "react";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   Columns2,
   Command,
@@ -8,7 +10,8 @@ import {
   Terminal as TerminalIcon,
   X,
 } from "lucide-react";
-import { getThemeById } from "../themes/presets";
+import { isTauriRuntime } from "../core/sessionBridge";
+import { resolveTheme } from "../themes/presets";
 import { collectLeafPanes, useWorkspaceStore } from "../store/useWorkspaceStore";
 
 export function TitleBar() {
@@ -27,13 +30,30 @@ export function TitleBar() {
     (s) => s.triggerSearchInActivePane,
   );
 
-  const theme = getThemeById(settings.themeId);
+  const theme = resolveTheme(settings.themeId, settings.customThemes);
   const isMac = systemInfo.platform === "macos";
   const modKey = isMac ? "⌘" : "Ctrl+Shift+";
+
+  // 标题栏任意空白区域均支持原生窗口拖拽与双击最大化/还原
+  const handleTitleBarMouseDown = (e: React.MouseEvent<HTMLElement>) => {
+    if (e.button !== 0 || !isTauriRuntime()) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('button, input, a, [data-no-drag="true"]')) {
+      return;
+    }
+    e.preventDefault();
+    const appWindow = getCurrentWindow();
+    if (e.detail === 2) {
+      void appWindow.toggleMaximize();
+    } else {
+      void appWindow.startDragging();
+    }
+  };
 
   return (
     <header
       data-tauri-drag-region
+      onMouseDown={handleTitleBarMouseDown}
       className={`flex h-10 shrink-0 items-center justify-between gap-2 pr-2.5 select-none ${
         isMac ? "pl-[78px]" : "pl-3"
       }`}
@@ -43,25 +63,40 @@ export function TitleBar() {
         color: theme.ui.textPrimary,
       }}
     >
-      {/* 品牌标识与标签页列表 */}
-      <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
-        <div
-          className="mr-1 flex shrink-0 items-center gap-1.5 opacity-90"
-          data-tauri-drag-region
-        >
-          <img
-            src="/logo.png"
-            alt="NexoTerm"
-            className="h-5 w-5 rounded-[5px] object-cover shadow-sm"
-            draggable={false}
+      {/* 左侧标签栏与弹性可拖拽空白区 */}
+      <div
+        data-tauri-drag-region
+        className="flex h-full min-w-0 flex-1 items-center gap-1.5 overflow-hidden"
+      >
+        {isMac ? (
+          /* macOS 交通灯右侧仅保留极克制的细分割线，避免与 Logo/文字视觉拥挤 */
+          <div
+            data-tauri-drag-region
+            className="mr-1 h-4 w-[1px] shrink-0"
+            style={{ backgroundColor: theme.ui.border }}
           />
-          <span className="hidden text-xs font-semibold tracking-tight sm:inline">
-            NexoTerm
-          </span>
-        </div>
+        ) : (
+          <div
+            data-tauri-drag-region
+            className="mr-1 flex shrink-0 items-center gap-1.5 opacity-90"
+          >
+            <img
+              src="/logo.png"
+              alt="NexoTerm"
+              className="h-5 w-5 rounded-[5px] object-cover shadow-sm"
+              draggable={false}
+            />
+            <span className="hidden text-xs font-semibold tracking-tight sm:inline">
+              NexoTerm
+            </span>
+          </div>
+        )}
 
         {/* 可滚动标签条 */}
-        <div className="no-scrollbar flex min-w-0 items-center gap-1 overflow-x-auto py-1">
+        <div
+          data-tauri-drag-region
+          className="no-scrollbar flex h-full min-w-0 items-center gap-1 overflow-x-auto"
+        >
           {tabs.map((tab, index) => {
             const active = tab.id === activeTabId;
             const paneCount = collectLeafPanes(tab.root).length;
@@ -71,7 +106,7 @@ export function TitleBar() {
                 key={tab.id}
                 data-no-drag="true"
                 onClick={() => setActiveTab(tab.id)}
-                className="group relative flex h-7 max-w-[190px] min-w-[110px] cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-xs transition-all"
+                className="group relative flex h-7 max-w-[190px] min-w-[104px] cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-xs transition-all"
                 style={{
                   backgroundColor: active ? theme.ui.elevatedBg : "transparent",
                   color: active ? theme.ui.textPrimary : theme.ui.textMuted,
@@ -136,8 +171,11 @@ export function TitleBar() {
           </button>
         </div>
 
-        {/* 弹性拖拽区 */}
-        <div data-tauri-drag-region className="h-full min-w-[24px] flex-1" />
+        {/* 右侧大块弹性拖拽区 */}
+        <div
+          data-tauri-drag-region
+          className="h-full min-w-[32px] flex-1 cursor-default"
+        />
       </div>
 
       {/* 右侧快捷工具栏 */}

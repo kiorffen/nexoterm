@@ -17,12 +17,13 @@ export const DEFAULT_SETTINGS: AppSettings = {
   fontFamily: "'JetBrains Mono', 'SF Mono', Menlo, Monaco, 'Cascadia Code', monospace",
   fontSize: 13,
   lineHeight: 1.35,
-  cursorStyle: "bar",
+  cursorStyle: "block",
   cursorBlink: true,
   scrollback: 10000,
   defaultShell: "",
   useWebgl: true,
   opacity: 1.0,
+  customThemes: [],
 };
 
 export const sessionBridge = {

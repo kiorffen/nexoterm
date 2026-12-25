@@ -4,7 +4,7 @@ import { SettingsModal } from "./components/SettingsModal";
 import { SplitPaneContainer } from "./components/SplitPaneContainer";
 import { StatusBar } from "./components/StatusBar";
 import { TitleBar } from "./components/TitleBar";
-import { getThemeById } from "./themes/presets";
+import { resolveTheme } from "./themes/presets";
 import { collectLeafPanes, useWorkspaceStore } from "./store/useWorkspaceStore";
 
 export default function App() {
@@ -26,7 +26,7 @@ export default function App() {
     (s) => s.triggerSearchInActivePane,
   );
 
-  const theme = getThemeById(settings.themeId);
+  const theme = resolveTheme(settings.themeId, settings.customThemes);
 
   useEffect(() => {
     void bootstrap();

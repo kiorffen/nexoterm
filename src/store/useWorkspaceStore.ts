@@ -6,10 +6,15 @@ import type {
   SplitDirection,
   SystemInfo,
   TabItem,
+  TerminalTheme,
 } from "../types/terminal";
 
+let idSeq = 0;
+
 function createId(prefix: string): string {
-  return `${prefix}-${crypto.randomUUID().slice(0, 8)}`;
+  idSeq += 1;
+  const seq = String(idSeq).padStart(5, "0");
+  return `${prefix}-${seq}-${crypto.randomUUID().slice(0, 6)}`;
 }
 
 function createLeafPane(title = "Shell"): Extract<PaneNode, { type: "leaf" }> {
@@ -129,6 +134,8 @@ interface WorkspaceState {
   bootstrap: () => Promise<void>;
   updateSettings: (patch: Partial<AppSettings>) => void;
   resetSettings: () => void;
+  saveCustomTheme: (theme: TerminalTheme, applyNow?: boolean) => void;
+  deleteCustomTheme: (themeId: string) => void;
 
   createTab: () => void;
   closeTab: (tabId: string) => void;
@@ -182,6 +189,33 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   resetSettings: () => {
     set({ settings: DEFAULT_SETTINGS });
     void sessionBridge.saveSettings(DEFAULT_SETTINGS);
+  },
+
+  saveCustomTheme: (theme, applyNow = true) => {
+    const cur = get().settings;
+    const exists = cur.customThemes.some((t) => t.id === theme.id);
+    const customThemes = exists
+      ? cur.customThemes.map((t) => (t.id === theme.id ? theme : t))
+      : [...cur.customThemes, theme];
+    const next: AppSettings = {
+      ...cur,
+      customThemes,
+      themeId: applyNow ? theme.id : cur.themeId,
+    };
+    set({ settings: next });
+    void sessionBridge.saveSettings(next);
+  },
+
+  deleteCustomTheme: (themeId) => {
+    const cur = get().settings;
+    const customThemes = cur.customThemes.filter((t) => t.id !== themeId);
+    const next: AppSettings = {
+      ...cur,
+      customThemes,
+      themeId: cur.themeId === themeId ? DEFAULT_SETTINGS.themeId : cur.themeId,
+    };
+    set({ settings: next });
+    void sessionBridge.saveSettings(next);
   },
 
   createTab: () => {

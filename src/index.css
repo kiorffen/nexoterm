@@ -14,11 +14,11 @@
   }
 }
 
-/* xterm.js 容器与平滑滚动画布适配 */
+/* xterm.js 容器与平滑滚动画布适配：内边距交给外层容器，避免 WebGL 画布边缘裁切字符 */
 .xterm {
   height: 100%;
   width: 100%;
-  padding: 6px 8px 6px 10px;
+  padding: 0;
 }
 
 .xterm-viewport {

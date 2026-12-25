@@ -4,36 +4,103 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 
-/// 应用持久化配置结构（跨平台保存在系统应用配置目录）
+/// 自定义主题的 UI 外壳色配置
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CustomThemeUi {
+    pub app_bg: String,
+    pub titlebar_bg: String,
+    pub surface_bg: String,
+    pub elevated_bg: String,
+    pub border: String,
+    pub accent: String,
+    pub accent_soft: String,
+    pub text_primary: String,
+    pub text_muted: String,
+}
+
+/// 自定义主题结构（与前端 TerminalTheme 保持一致，持久化到 settings.json）
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CustomTheme {
+    pub id: String,
+    pub name: String,
+    pub is_dark: bool,
+    pub ui: CustomThemeUi,
+    pub xterm: serde_json::Value,
+}
+
+fn default_theme_id() -> String {
+    "midnight-aurora".to_string()
+}
+fn default_font_family() -> String {
+    "'JetBrains Mono', 'SF Mono', Menlo, Monaco, 'Cascadia Code', monospace".to_string()
+}
+fn default_font_size() -> u16 {
+    13
+}
+fn default_line_height() -> f32 {
+    1.35
+}
+fn default_cursor_style() -> String {
+    // 默认采用经典方块光标
+    "block".to_string()
+}
+fn default_cursor_blink() -> bool {
+    true
+}
+fn default_scrollback() -> u32 {
+    10000
+}
+fn default_use_webgl() -> bool {
+    true
+}
+fn default_opacity() -> f32 {
+    1.0
+}
+
+/// 应用持久化配置结构（跨平台保存在系统应用配置目录，兼容历史版本配置字段）
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppSettings {
+    #[serde(default = "default_theme_id")]
     pub theme_id: String,
+    #[serde(default = "default_font_family")]
     pub font_family: String,
+    #[serde(default = "default_font_size")]
     pub font_size: u16,
+    #[serde(default = "default_line_height")]
     pub line_height: f32,
+    #[serde(default = "default_cursor_style")]
     pub cursor_style: String,
+    #[serde(default = "default_cursor_blink")]
     pub cursor_blink: bool,
+    #[serde(default = "default_scrollback")]
     pub scrollback: u32,
+    #[serde(default)]
     pub default_shell: String,
+    #[serde(default = "default_use_webgl")]
     pub use_webgl: bool,
+    #[serde(default = "default_opacity")]
     pub opacity: f32,
+    #[serde(default)]
+    pub custom_themes: Vec<CustomTheme>,
 }
 
 impl Default for AppSettings {
     fn default() -> Self {
         Self {
-            theme_id: "midnight-aurora".to_string(),
-            font_family: "'JetBrains Mono', 'SF Mono', Menlo, Monaco, 'Cascadia Code', monospace"
-                .to_string(),
-            font_size: 13,
-            line_height: 1.35,
-            cursor_style: "bar".to_string(),
-            cursor_blink: true,
-            scrollback: 10000,
+            theme_id: default_theme_id(),
+            font_family: default_font_family(),
+            font_size: default_font_size(),
+            line_height: default_line_height(),
+            cursor_style: default_cursor_style(),
+            cursor_blink: default_cursor_blink(),
+            scrollback: default_scrollback(),
             default_shell: String::new(),
-            use_webgl: true,
-            opacity: 1.0,
+            use_webgl: default_use_webgl(),
+            opacity: default_opacity(),
+            custom_themes: Vec::new(),
         }
     }
 }

@@ -14,7 +14,7 @@ import {
   X,
 } from "lucide-react";
 import { sessionBridge } from "../core/sessionBridge";
-import { getThemeById } from "../themes/presets";
+import { resolveTheme } from "../themes/presets";
 import { useWorkspaceStore } from "../store/useWorkspaceStore";
 import type { PaneNode } from "../types/terminal";
 
@@ -41,7 +41,7 @@ export function TerminalPane({
   const closePane = useWorkspaceStore((s) => s.closePane);
   const updatePaneMeta = useWorkspaceStore((s) => s.updatePaneMeta);
 
-  const theme = getThemeById(settings.themeId);
+  const theme = resolveTheme(settings.themeId, settings.customThemes);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const termRef = useRef<Terminal | null>(null);
@@ -98,13 +98,17 @@ export function TerminalPane({
 
     let disposed = false;
     const initialSettings = useWorkspaceStore.getState().settings;
-    const initialTheme = getThemeById(initialSettings.themeId);
+    const initialTheme = resolveTheme(
+      initialSettings.themeId,
+      initialSettings.customThemes,
+    );
 
     const term = new Terminal({
       fontFamily: initialSettings.fontFamily,
       fontSize: initialSettings.fontSize,
       lineHeight: initialSettings.lineHeight,
       cursorStyle: initialSettings.cursorStyle,
+      cursorInactiveStyle: "outline",
       cursorBlink: initialSettings.cursorBlink,
       scrollback: initialSettings.scrollback,
       theme: initialTheme.xterm,
@@ -296,8 +300,10 @@ export function TerminalPane({
     term.options.fontSize = settings.fontSize;
     term.options.lineHeight = settings.lineHeight;
     term.options.cursorStyle = settings.cursorStyle;
+    term.options.cursorInactiveStyle = "outline";
     term.options.cursorBlink = settings.cursorBlink;
     term.options.scrollback = settings.scrollback;
+    term.refresh(0, Math.max(0, term.rows - 1));
     fitAndSyncSize();
   }, [
     theme,
@@ -338,7 +344,11 @@ export function TerminalPane({
       className="group relative flex h-full w-full flex-col overflow-hidden transition-colors"
       style={{
         backgroundColor: theme.ui.appBg,
-        boxShadow: isActive ? `inset 0 0 0 1px ${theme.ui.accent}55` : `inset 0 0 0 1px ${theme.ui.border}`,
+        boxShadow: canClose
+          ? isActive
+            ? `inset 0 0 0 1px ${theme.ui.accent}66`
+            : `inset 0 0 0 1px ${theme.ui.border}`
+          : "none",
       }}
       onMouseDown={() => {
         if (!isActive) setActivePane(tabId, pane.id);
@@ -479,8 +489,10 @@ export function TerminalPane({
         </div>
       )}
 
-      {/* 终端实际渲染容器 */}
-      <div ref={containerRef} className="min-h-0 flex-1 overflow-hidden" />
+      {/* 终端实际渲染容器：外层留足四周安全内边距，避免 WebGL 画布裁切最左侧首字符 */}
+      <div className="min-h-0 flex-1 overflow-hidden px-3 py-2">
+        <div ref={containerRef} className="h-full w-full overflow-hidden" />
+      </div>
 
       {/* 进程退出或异常时的优雅重建提示栏 */}
       {(pane.status === "exited" || pane.status === "error") && (

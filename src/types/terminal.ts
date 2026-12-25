@@ -24,6 +24,7 @@ export interface AppSettings {
   defaultShell: string;
   useWebgl: boolean;
   opacity: number;
+  customThemes: TerminalTheme[];
 }
 
 export interface SessionInfo {

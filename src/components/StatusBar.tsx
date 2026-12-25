@@ -1,5 +1,5 @@
 import { Cpu, Palette, Terminal } from "lucide-react";
-import { getThemeById } from "../themes/presets";
+import { resolveTheme } from "../themes/presets";
 import { findLeafPane, useWorkspaceStore } from "../store/useWorkspaceStore";
 
 export function StatusBar() {
@@ -9,7 +9,7 @@ export function StatusBar() {
   const activeTabId = useWorkspaceStore((s) => s.activeTabId);
   const setSettingsOpen = useWorkspaceStore((s) => s.setSettingsOpen);
 
-  const theme = getThemeById(settings.themeId);
+  const theme = resolveTheme(settings.themeId, settings.customThemes);
   const activeTab = tabs.find((t) => t.id === activeTabId);
   const activePane = activeTab
     ? findLeafPane(activeTab.root, activeTab.activePaneId)

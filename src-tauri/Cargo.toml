@@ -1,6 +1,6 @@
 [package]
 name = "nexoterm"
-version = "0.1.0"
+version = "0.1.1"
 description = "NexoTerm - 轻量、现代、高度可扩展的跨平台终端工具"
 edition = "2021"
 license = "MIT"

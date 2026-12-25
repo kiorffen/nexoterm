@@ -26,13 +26,29 @@
   <img src="./docs/screenshots/settings-themes.png" alt="NexoTerm 偏好设置与多主题切换" width="92%" />
 </p>
 
-## 核心特性 (MVP v0.1)
+## 为什么选择 NexoTerm？（资源消耗对比）
+
+与常见基于 Electron（内置完整 Chromium + Node.js 运行时）的现代终端相比，NexoTerm 采用 **Tauri v2 (Rust 原生后端) + 系统原生 WebView + `portable-pty`** 架构，在保持现代高颜值 UI 与高扩展性的同时，大幅压低了系统开销：
+
+| 对比维度 | **NexoTerm (Tauri v2 + Rust)** | 常见 Electron 现代终端（如 Tabby / Hyper） |
+| :--- | :--- | :--- |
+| **安装包体积 (macOS DMG)** | **~4.3 MiB**（`.app` 约 **4.8 MiB**） | ~130 – 200+ MiB |
+| **常驻内存占用 (空闲)** | **~40 – 80 MiB** | ~200 – 450+ MiB |
+| **冷启动速度** | **毫秒级瞬开** | ~1.5 – 4 秒 |
+| **PTY 底层引擎** | Rust 原生 `portable-pty` + 二进制流 Channel | Node.js `node-pty` (C++ 原生扩展) |
+| **渲染性能** | `xterm.js` 6.0 WebGL GPU 加速（异常自动降级） | `xterm.js` + Chromium 进程 |
+
+> 既有接近原生终端的轻快体感与低内存占用，又拥有现代 React + TypeScript 前端的无限界面定制能力，适合长期常驻后台或同时开启多个分屏工作区。
+
+## 核心特性 (v0.1.1)
 
 - **轻量高性能**：基于 Tauri v2 + Rust `portable-pty`，通过二进制流 `Channel` 直通前端 `xterm.js` 并支持 WebGL GPU 加速渲染。
-- **沉浸式现代界面**：macOS 原生融合标题栏（`Overlay` 交通灯），内置 6 套精选暗夜与浅色主题（默认 `Midnight Aurora`）。
-- **多标签与自由分屏**：支持任意层级的水平/垂直递归分屏、鼠标平滑拖拽调节分屏比例、标签切换保持后台进程不断线。
+- **沉浸式现代界面**：macOS 原生融合标题栏（精准居中 `Overlay` 交通灯、标题栏任意空白区原生拖拽与双击缩放）。
+- **丰富的主题与定制工坊**：内置 **11 套经典配色**（Midnight Aurora、Solarized Dark / Light、Dracula、One Dark Pro、Gruvbox Dark、Obsidian Emerald、Tokyo Night、Catppuccin Mocha、Nord Frost、Daylight Paper），并支持可视化**定制主题工坊**（核心色 + 16 色 ANSI 实时预览、JSON 一键导入导出）。
+- **无损多标签与自由递归分屏**：采用布局计算与终端实例解耦的扁平化渲染引擎，任意层级水平/垂直分屏、拖拽调节比例或关闭分屏时，**已有终端会话与历史输出 100% 保留不中断**。
 - **高效交互体验**：
-  - 内置命令面板（`⌘K` / `Ctrl+K`），支持关键词模糊检索命令与主题
+  - 默认经典**方块光标 (`Block`)**，支持失焦镂空方块与实时切换竖线/下划线
+  - 内置命令面板（`⌘K` / `Ctrl+K`），支持关键词模糊检索命令、主题与光标样式
   - 终端输出页内搜索（`⌘F` / `Ctrl+Shift+F`），支持大小写敏感与上下文跳转
   - 主题、字体、字号、行高、光标样式热更新与本地持久化配置
 - **可扩展架构**：Rust 后端抽象 `ActiveSession` Trait，前端预留命令注册与设置持久化机制，便于后续平滑扩展 SSH、SFTP、Docker、串口与 AI 助手功能。
