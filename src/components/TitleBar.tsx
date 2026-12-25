@@ -3,6 +3,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   Columns2,
   Command,
+  FolderOpen,
   Plus,
   Rows2,
   Search,
@@ -21,12 +22,14 @@ export function TitleBar() {
   const tabs = useWorkspaceStore((s) => s.tabs);
   const activeTabId = useWorkspaceStore((s) => s.activeTabId);
   const toolsOpen = useWorkspaceStore((s) => s.toolsOpen);
+  const fileExplorerOpen = useWorkspaceStore((s) => s.fileExplorerOpen);
 
   const createTab = useWorkspaceStore((s) => s.createTab);
   const closeTab = useWorkspaceStore((s) => s.closeTab);
   const setActiveTab = useWorkspaceStore((s) => s.setActiveTab);
   const splitActivePane = useWorkspaceStore((s) => s.splitActivePane);
   const toggleTools = useWorkspaceStore((s) => s.toggleTools);
+  const toggleFileExplorer = useWorkspaceStore((s) => s.toggleFileExplorer);
   const setCommandPaletteOpen = useWorkspaceStore((s) => s.setCommandPaletteOpen);
   const setSettingsOpen = useWorkspaceStore((s) => s.setSettingsOpen);
   const triggerSearchInActivePane = useWorkspaceStore(
@@ -166,7 +169,7 @@ export function TitleBar() {
             type="button"
             data-no-drag="true"
             title={`新建终端标签 (${modKey}T)`}
-            onClick={createTab}
+            onClick={() => createTab()}
             className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition hover:bg-white/10"
             style={{ color: theme.ui.textMuted }}
           >
@@ -215,6 +218,19 @@ export function TitleBar() {
           className="mx-1 h-3.5 w-[1px]"
           style={{ backgroundColor: theme.ui.border }}
         />
+
+        <button
+          type="button"
+          title={`文件管理器 (${isMac ? "⌘E" : "Ctrl+E"})`}
+          onClick={toggleFileExplorer}
+          className="rounded-md p-1.5 transition hover:bg-white/10"
+          style={{
+            backgroundColor: fileExplorerOpen ? theme.ui.accentSoft : "transparent",
+            color: fileExplorerOpen ? theme.ui.accent : theme.ui.textMuted,
+          }}
+        >
+          <FolderOpen className="h-3.5 w-3.5" />
+        </button>
 
         <button
           type="button"

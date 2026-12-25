@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ArrowDownAZ,
   Check,
@@ -10,6 +10,7 @@ import {
   Sparkles,
   Trash2,
 } from "lucide-react";
+import { useWorkspaceStore } from "../../store/useWorkspaceStore";
 import type { TerminalTheme } from "../../types/terminal";
 
 interface JsonToolProps {
@@ -202,10 +203,22 @@ function JsonTreeNode({
 }
 
 export function JsonTool({ theme, isWide }: JsonToolProps) {
+  const pendingJsonPayload = useWorkspaceStore((s) => s.pendingJsonPayload);
+  const consumePendingJsonPayload = useWorkspaceStore(
+    (s) => s.consumePendingJsonPayload,
+  );
   const [rawInput, setRawInput] = useState(SAMPLE_JSON);
   const [indent, setIndent] = useState<2 | 4>(2);
   const [viewMode, setViewMode] = useState<JsonViewMode>("code");
   const [copiedMsg, setCopiedMsg] = useState<string | null>(null);
+
+  // 接收来自文件管理器一键送入的 JSON 文件内容
+  useEffect(() => {
+    if (pendingJsonPayload !== null) {
+      setRawInput(pendingJsonPayload);
+      consumePendingJsonPayload();
+    }
+  }, [pendingJsonPayload, consumePendingJsonPayload]);
 
   const analysis = useMemo(() => {
     if (!rawInput.trim()) {

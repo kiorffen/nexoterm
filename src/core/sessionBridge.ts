@@ -3,8 +3,11 @@ import type {
   AppSettings,
   BinLookupResult,
   CreateSessionConfig,
+  DirectoryListing,
   ExitIpProbe,
+  FilePreviewResult,
   IpPurityReport,
+  QuickLocation,
   SessionEvent,
   SessionInfo,
   SystemInfo,
@@ -27,6 +30,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   useWebgl: true,
   opacity: 1.0,
   customThemes: [],
+  pinnedDirs: [],
 };
 
 export const sessionBridge = {
@@ -129,5 +133,55 @@ export const sessionBridge = {
     return invoke<IpPurityReport>("inspect_ip_purity", {
       ip: ip?.trim() ? ip.trim() : null,
     });
+  },
+
+  async getSessionCwd(sessionId: string): Promise<string | null> {
+    if (!isTauriRuntime()) return null;
+    return invoke<string | null>("get_session_cwd", { sessionId });
+  },
+
+  async getQuickLocations(): Promise<QuickLocation[]> {
+    if (!isTauriRuntime()) return [];
+    return invoke<QuickLocation[]>("get_quick_locations");
+  },
+
+  async listDirectory(
+    path?: string | null,
+    showHidden = false,
+  ): Promise<DirectoryListing> {
+    if (!isTauriRuntime()) {
+      throw new Error("请在 NexoTerm 桌面端中使用文件管理器");
+    }
+    return invoke<DirectoryListing>("list_directory", {
+      path: path?.trim() ? path.trim() : null,
+      showHidden,
+    });
+  },
+
+  async readFilePreview(path: string): Promise<FilePreviewResult> {
+    if (!isTauriRuntime()) {
+      throw new Error("请在 NexoTerm 桌面端中使用文件预览");
+    }
+    return invoke<FilePreviewResult>("read_file_preview", { path });
+  },
+
+  async createDirectory(parent: string, name: string): Promise<string> {
+    return invoke<string>("create_directory", { parent, name });
+  },
+
+  async renameEntry(path: string, newName: string): Promise<string> {
+    return invoke<string>("rename_entry", { path, newName });
+  },
+
+  async trashEntry(path: string): Promise<void> {
+    await invoke("trash_entry", { path });
+  },
+
+  async revealInOs(path: string): Promise<void> {
+    await invoke("reveal_in_os", { path });
+  },
+
+  async openWithDefaultApp(path: string): Promise<void> {
+    await invoke("open_with_default_app", { path });
   },
 };

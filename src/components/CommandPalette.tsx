@@ -20,6 +20,8 @@ export function CommandPalette() {
   const updateSettings = useWorkspaceStore((s) => s.updateSettings);
   const setSettingsOpen = useWorkspaceStore((s) => s.setSettingsOpen);
   const openTool = useWorkspaceStore((s) => s.openTool);
+  const toggleFileExplorer = useWorkspaceStore((s) => s.toggleFileExplorer);
+  const writeToActiveTerminal = useWorkspaceStore((s) => s.writeToActiveTerminal);
   const triggerSearchInActivePane = useWorkspaceStore(
     (s) => s.triggerSearchInActivePane,
   );
@@ -141,6 +143,14 @@ export function CommandPalette() {
         run: () => updateSettings({ cursorStyle: "underline" }),
       },
       {
+        id: "files.toggle",
+        title: "打开 / 关闭文件管理器",
+        category: "文件",
+        shortcut: isMac ? "⌘E" : "Ctrl+E",
+        keywords: ["file", "explorer", "finder", "dir", "folder", "文件", "目录"],
+        run: () => toggleFileExplorer(),
+      },
+      {
         id: "tools.bin",
         title: "打开工具箱：BIN 卡号段查询",
         category: "工具箱",
@@ -172,6 +182,22 @@ export function CommandPalette() {
       },
     ];
 
+    const pinnedDirCommands: CommandItem[] = (settings.pinnedDirs || []).map(
+      (dir) => {
+        const name = dir.split(/[\\/]/).filter(Boolean).pop() || dir;
+        return {
+          id: `cd.${dir}`,
+          title: `终端切换至收藏目录：${name} (${dir})`,
+          category: "收藏目录",
+          keywords: ["cd", "dir", "bookmark", name.toLowerCase(), dir.toLowerCase()],
+          run: () => {
+            const safe = dir.replace(/'/g, "'\\''");
+            void writeToActiveTerminal(`cd '${safe}'\r`);
+          },
+        };
+      },
+    );
+
     const themeCommands: CommandItem[] = getAllThemes(
       settings.customThemes,
     ).map((preset) => ({
@@ -182,7 +208,7 @@ export function CommandPalette() {
       run: () => updateSettings({ themeId: preset.id }),
     }));
 
-    return [...base, ...themeCommands];
+    return [...base, ...pinnedDirCommands, ...themeCommands];
   }, [
     isMac,
     createTab,
@@ -196,7 +222,10 @@ export function CommandPalette() {
     updateSettings,
     settings.fontSize,
     settings.customThemes,
+    settings.pinnedDirs,
     openTool,
+    toggleFileExplorer,
+    writeToActiveTerminal,
     setSettingsOpen,
   ]);
 

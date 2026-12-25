@@ -1,6 +1,7 @@
 use serde::Serialize;
 use tauri::{ipc::Channel, AppHandle, State};
 
+use crate::fs_manager::{self, DirectoryListing, FilePreviewResult, QuickLocation};
 use crate::session::{
     local::detect_default_shell, CreateSessionConfig, SessionEvent, SessionInfo, SessionManager,
 };
@@ -83,4 +84,49 @@ pub async fn probe_exit_ips() -> Vec<ExitIpProbe> {
 #[tauri::command]
 pub async fn inspect_ip_purity(ip: Option<String>) -> Result<IpPurityReport, String> {
     tools::inspect_ip_purity(ip.as_deref()).await
+}
+
+#[tauri::command]
+pub fn get_session_cwd(state: State<'_, SessionManager>, session_id: String) -> Option<String> {
+    state.current_cwd(&session_id)
+}
+
+#[tauri::command]
+pub fn get_quick_locations() -> Vec<QuickLocation> {
+    fs_manager::get_quick_locations()
+}
+
+#[tauri::command]
+pub fn list_directory(path: Option<String>, show_hidden: bool) -> Result<DirectoryListing, String> {
+    fs_manager::list_directory(path.as_deref(), show_hidden)
+}
+
+#[tauri::command]
+pub fn read_file_preview(path: String) -> Result<FilePreviewResult, String> {
+    fs_manager::read_file_preview(&path)
+}
+
+#[tauri::command]
+pub fn create_directory(parent: String, name: String) -> Result<String, String> {
+    fs_manager::create_directory(&parent, &name)
+}
+
+#[tauri::command]
+pub fn rename_entry(path: String, new_name: String) -> Result<String, String> {
+    fs_manager::rename_entry(&path, &new_name)
+}
+
+#[tauri::command]
+pub fn trash_entry(path: String) -> Result<(), String> {
+    fs_manager::trash_entry(&path)
+}
+
+#[tauri::command]
+pub fn reveal_in_os(path: String) -> Result<(), String> {
+    fs_manager::reveal_in_os(&path)
+}
+
+#[tauri::command]
+pub fn open_with_default_app(path: String) -> Result<(), String> {
+    fs_manager::open_with_default_app(&path)
 }

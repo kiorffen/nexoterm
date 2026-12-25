@@ -18,17 +18,21 @@ function createId(prefix: string): string {
   return `${prefix}-${seq}-${crypto.randomUUID().slice(0, 6)}`;
 }
 
-function createLeafPane(title = "Shell"): Extract<PaneNode, { type: "leaf" }> {
+function createLeafPane(
+  title = "Shell",
+  initialCwd?: string,
+): Extract<PaneNode, { type: "leaf" }> {
   return {
     type: "leaf",
     id: createId("pane"),
     title,
+    initialCwd,
     status: "connecting",
   };
 }
 
-function createInitialTab(title = "Shell"): TabItem {
-  const leaf = createLeafPane(title);
+function createInitialTab(title = "Shell", initialCwd?: string): TabItem {
+  const leaf = createLeafPane(title, initialCwd);
   return {
     id: createId("tab"),
     title,
@@ -132,6 +136,8 @@ interface WorkspaceState {
   settingsOpen: boolean;
   toolsOpen: boolean;
   activeToolTab: ToolTabId;
+  fileExplorerOpen: boolean;
+  pendingJsonPayload: string | null;
   searchTriggerCounter: number;
 
   bootstrap: () => Promise<void>;
@@ -139,8 +145,11 @@ interface WorkspaceState {
   resetSettings: () => void;
   saveCustomTheme: (theme: TerminalTheme, applyNow?: boolean) => void;
   deleteCustomTheme: (themeId: string) => void;
+  togglePinnedDir: (dir: string) => void;
 
-  createTab: () => void;
+  createTab: (initialCwd?: string) => void;
+  getActiveSessionId: () => string | null;
+  writeToActiveTerminal: (text: string) => Promise<boolean>;
   closeTab: (tabId: string) => void;
   setActiveTab: (tabId: string) => void;
   setActivePane: (tabId: string, paneId: string) => void;
@@ -160,6 +169,10 @@ interface WorkspaceState {
   toggleTools: () => void;
   openTool: (tab: ToolTabId) => void;
   setActiveToolTab: (tab: ToolTabId) => void;
+  setFileExplorerOpen: (open: boolean) => void;
+  toggleFileExplorer: () => void;
+  sendJsonToToolbox: (content: string) => void;
+  consumePendingJsonPayload: () => void;
   triggerSearchInActivePane: () => void;
 }
 
@@ -179,6 +192,8 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   settingsOpen: false,
   toolsOpen: false,
   activeToolTab: "bin",
+  fileExplorerOpen: false,
+  pendingJsonPayload: null,
   searchTriggerCounter: 0,
 
   bootstrap: async () => {
@@ -227,14 +242,41 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     void sessionBridge.saveSettings(next);
   },
 
-  createTab: () => {
+  togglePinnedDir: (dir) => {
+    const cur = get().settings;
+    const exists = cur.pinnedDirs.includes(dir);
+    const pinnedDirs = exists
+      ? cur.pinnedDirs.filter((p) => p !== dir)
+      : [...cur.pinnedDirs, dir];
+    const next: AppSettings = { ...cur, pinnedDirs };
+    set({ settings: next });
+    void sessionBridge.saveSettings(next);
+  },
+
+  createTab: (initialCwd) => {
+    const dirTail = initialCwd?.split(/[\\/]/).filter(Boolean).pop();
     const shellName =
-      get().systemInfo.defaultShell.split(/[\\/]/).pop() || "Shell";
-    const tab = createInitialTab(shellName);
+      dirTail || get().systemInfo.defaultShell.split(/[\\/]/).pop() || "Shell";
+    const tab = createInitialTab(shellName, initialCwd);
     set((state) => ({
       tabs: [...state.tabs, tab],
       activeTabId: tab.id,
     }));
+  },
+
+  getActiveSessionId: () => {
+    const state = get();
+    const tab = state.tabs.find((t) => t.id === state.activeTabId);
+    if (!tab) return null;
+    const leaf = findLeafPane(tab.root, tab.activePaneId);
+    return leaf?.sessionId ?? null;
+  },
+
+  writeToActiveTerminal: async (text) => {
+    const sessionId = get().getActiveSessionId();
+    if (!sessionId) return false;
+    await sessionBridge.writeSession(sessionId, text);
+    return true;
   },
 
   closeTab: (tabId) => {
@@ -382,6 +424,16 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   toggleTools: () => set((state) => ({ toolsOpen: !state.toolsOpen })),
   openTool: (tab) => set({ toolsOpen: true, activeToolTab: tab }),
   setActiveToolTab: (tab) => set({ activeToolTab: tab }),
+  setFileExplorerOpen: (open) => set({ fileExplorerOpen: open }),
+  toggleFileExplorer: () =>
+    set((state) => ({ fileExplorerOpen: !state.fileExplorerOpen })),
+  sendJsonToToolbox: (content) =>
+    set({
+      toolsOpen: true,
+      activeToolTab: "json",
+      pendingJsonPayload: content,
+    }),
+  consumePendingJsonPayload: () => set({ pendingJsonPayload: null }),
   triggerSearchInActivePane: () =>
     set((state) => ({ searchTriggerCounter: state.searchTriggerCounter + 1 })),
 }));

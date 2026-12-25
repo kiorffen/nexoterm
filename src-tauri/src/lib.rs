@@ -1,4 +1,5 @@
 mod commands;
+mod fs_manager;
 mod session;
 mod settings;
 mod tools;
@@ -15,11 +16,20 @@ pub fn run() {
             commands::write_session,
             commands::resize_session,
             commands::close_session,
+            commands::get_session_cwd,
             commands::load_settings,
             commands::save_settings,
             commands::lookup_bin,
             commands::probe_exit_ips,
             commands::inspect_ip_purity,
+            commands::get_quick_locations,
+            commands::list_directory,
+            commands::read_file_preview,
+            commands::create_directory,
+            commands::rename_entry,
+            commands::trash_entry,
+            commands::reveal_in_os,
+            commands::open_with_default_app,
         ])
         .run(tauri::generate_context!())
         .expect("启动 NexoTerm 应用时发生错误");

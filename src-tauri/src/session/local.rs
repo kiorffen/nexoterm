@@ -15,6 +15,8 @@ pub struct LocalPtySession {
     master: Mutex<Box<dyn MasterPty + Send>>,
     writer: Mutex<Box<dyn Write + Send>>,
     child: Arc<Mutex<Box<dyn Child + Send + Sync>>>,
+    pid: Option<u32>,
+    initial_cwd: String,
     closed: Arc<AtomicBool>,
 }
 
@@ -159,6 +161,7 @@ impl LocalPtySession {
             .take_writer()
             .map_err(|e| format!("获取 PTY 写入流失败: {e}"))?;
 
+        let pid = child.process_id();
         let child_arc: Arc<Mutex<Box<dyn Child + Send + Sync>>> = Arc::new(Mutex::new(child));
         let closed = Arc::new(AtomicBool::new(false));
 
@@ -207,11 +210,12 @@ impl LocalPtySession {
             }
         });
 
+        let initial_cwd = cwd.to_string_lossy().to_string();
         let info = SessionInfo {
             id,
             title: shell_display_name(&shell),
             shell,
-            cwd: cwd.to_string_lossy().to_string(),
+            cwd: initial_cwd.clone(),
             kind: SessionKind::Local,
         };
 
@@ -220,6 +224,8 @@ impl LocalPtySession {
                 master: Mutex::new(pair.master),
                 writer: Mutex::new(writer),
                 child: child_arc,
+                pid,
+                initial_cwd,
                 closed,
             },
             info,
@@ -258,5 +264,40 @@ impl ActiveSession for LocalPtySession {
         if !self.closed.swap(true, Ordering::SeqCst) {
             let _ = self.child.lock().kill();
         }
+    }
+
+    fn current_cwd(&self) -> Option<String> {
+        if self.closed.load(Ordering::Relaxed) {
+            return None;
+        }
+        let pid = self.pid?;
+
+        #[cfg(target_os = "macos")]
+        {
+            if let Ok(output) = std::process::Command::new("lsof")
+                .args(["-a", "-d", "cwd", "-Fn", "-p", &pid.to_string()])
+                .output()
+            {
+                if output.status.success() {
+                    let stdout = String::from_utf8_lossy(&output.stdout);
+                    for line in stdout.lines() {
+                        if let Some(path) = line.strip_prefix('n') {
+                            if !path.is_empty() {
+                                return Some(path.to_string());
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        #[cfg(target_os = "linux")]
+        {
+            if let Ok(path) = std::fs::read_link(format!("/proc/{pid}/cwd")) {
+                return Some(path.to_string_lossy().to_string());
+            }
+        }
+
+        Some(self.initial_cwd.clone())
     }
 }

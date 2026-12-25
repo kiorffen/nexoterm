@@ -25,6 +25,7 @@ export interface AppSettings {
   useWebgl: boolean;
   opacity: number;
   customThemes: TerminalTheme[];
+  pinnedDirs: string[];
 }
 
 export interface SessionInfo {
@@ -57,6 +58,7 @@ export type PaneNode =
       title: string;
       shell?: string;
       cwd?: string;
+      initialCwd?: string;
       cols?: number;
       rows?: number;
       sessionId?: string;
@@ -169,4 +171,37 @@ export interface IpPurityReport {
   risk: IpRiskSummary;
   flags: IpRiskFlags;
   cached: boolean;
+}
+
+export interface FsEntry {
+  name: string;
+  path: string;
+  kind: "dir" | "file" | "symlink" | string;
+  size: number;
+  modifiedMs: number;
+  isHidden: boolean;
+  ext: string;
+}
+
+export interface DirectoryListing {
+  path: string;
+  parentPath: string | null;
+  homePath: string;
+  entries: FsEntry[];
+}
+
+export interface FilePreviewResult {
+  path: string;
+  name: string;
+  kind: "text" | "image" | "binary" | string;
+  size: number;
+  truncated: boolean;
+  content: string | null;
+  dataUri: string | null;
+  ext: string;
+}
+
+export interface QuickLocation {
+  label: string;
+  path: string;
 }

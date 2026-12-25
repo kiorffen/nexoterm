@@ -1,0 +1,1193 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
+  Braces,
+  Check,
+  Copy,
+  CornerDownLeft,
+  Crosshair,
+  ExternalLink,
+  FileCode2,
+  FileImage,
+  FileJson,
+  FileText,
+  Folder,
+  FolderOpen,
+  FolderPlus,
+  Home,
+  Loader2,
+  Pencil,
+  RefreshCw,
+  Search,
+  Star,
+  Terminal,
+  Trash2,
+  X,
+} from "lucide-react";
+import { sessionBridge } from "../core/sessionBridge";
+import { resolveTheme } from "../themes/presets";
+import { useWorkspaceStore } from "../store/useWorkspaceStore";
+import type {
+  DirectoryListing,
+  FilePreviewResult,
+  FsEntry,
+  QuickLocation,
+  TerminalTheme,
+} from "../types/terminal";
+
+type SortBy = "name" | "size" | "time";
+
+function formatFileSize(bytes: number): string {
+  if (!bytes) return "";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(2)} MB`;
+  return `${(bytes / 1024 / 1024 / 1024).toFixed(2)} GB`;
+}
+
+/** 安全转义 Shell 单引号路径，避免含空格或特殊字符路径执行异常 */
+function quoteShellPath(raw: string): string {
+  return `'${raw.replace(/'/g, "'\\''")}'`;
+}
+
+function renderEntryIcon(entry: FsEntry, theme: TerminalTheme) {
+  if (entry.kind === "dir") {
+    return (
+      <Folder
+        className="h-3.5 w-3.5 shrink-0"
+        style={{ color: theme.xterm.blue || theme.ui.accent }}
+      />
+    );
+  }
+  if (entry.ext === "json") {
+    return (
+      <FileJson
+        className="h-3.5 w-3.5 shrink-0"
+        style={{ color: theme.xterm.yellow || "#fbbf24" }}
+      />
+    );
+  }
+  if (["png", "jpg", "jpeg", "gif", "webp", "svg"].includes(entry.ext)) {
+    return (
+      <FileImage
+        className="h-3.5 w-3.5 shrink-0"
+        style={{ color: theme.xterm.magenta || "#c084fc" }}
+      />
+    );
+  }
+  if (
+    [
+      "ts",
+      "tsx",
+      "js",
+      "jsx",
+      "rs",
+      "py",
+      "go",
+      "sh",
+      "zsh",
+      "toml",
+      "yaml",
+      "yml",
+      "css",
+      "html",
+    ].includes(entry.ext)
+  ) {
+    return (
+      <FileCode2
+        className="h-3.5 w-3.5 shrink-0"
+        style={{ color: theme.xterm.green || "#34d399" }}
+      />
+    );
+  }
+  return <FileText className="h-3.5 w-3.5 shrink-0 opacity-65" />;
+}
+
+export function FileExplorer() {
+  const open = useWorkspaceStore((s) => s.fileExplorerOpen);
+  const setOpen = useWorkspaceStore((s) => s.setFileExplorerOpen);
+  const settings = useWorkspaceStore((s) => s.settings);
+  const togglePinnedDir = useWorkspaceStore((s) => s.togglePinnedDir);
+  const createTab = useWorkspaceStore((s) => s.createTab);
+  const getActiveSessionId = useWorkspaceStore((s) => s.getActiveSessionId);
+  const writeToActiveTerminal = useWorkspaceStore((s) => s.writeToActiveTerminal);
+  const sendJsonToToolbox = useWorkspaceStore((s) => s.sendJsonToToolbox);
+
+  const theme = resolveTheme(settings.themeId, settings.customThemes);
+
+  const [width, setWidth] = useState(300);
+  const [dragging, setDragging] = useState(false);
+
+  const [listing, setListing] = useState<DirectoryListing | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [showHidden, setShowHidden] = useState(false);
+  const [filterText, setFilterText] = useState("");
+  const [sortBy, setSortBy] = useState<SortBy>("name");
+  const [quickLocations, setQuickLocations] = useState<QuickLocation[]>([]);
+
+  // 浏览器式前进/后退历史栈
+  const [history, setHistory] = useState<string[]>([]);
+  const [historyIdx, setHistoryIdx] = useState(-1);
+
+  // 可编辑路径地址栏
+  const [editingPath, setEditingPath] = useState(false);
+  const [pathDraft, setPathDraft] = useState("");
+  const pathInputRef = useRef<HTMLInputElement | null>(null);
+
+  // 新建文件夹 & 重命名 & 废纸篓二次确认
+  const [creatingDir, setCreatingDir] = useState(false);
+  const [newDirName, setNewDirName] = useState("");
+  const [renamingEntry, setRenamingEntry] = useState<FsEntry | null>(null);
+  const [renameDraft, setRenameDraft] = useState("");
+  const [confirmTrashEntry, setConfirmTrashEntry] = useState<FsEntry | null>(null);
+
+  // 右键菜单
+  const [contextMenu, setContextMenu] = useState<{
+    x: number;
+    y: number;
+    entry: FsEntry;
+  } | null>(null);
+
+  // 底部极速文件预览
+  const [selectedPath, setSelectedPath] = useState<string | null>(null);
+  const [preview, setPreview] = useState<FilePreviewResult | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const flashToast = useCallback((msg: string) => {
+    setToast(msg);
+    window.setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 2200);
+  }, []);
+
+  const loadDir = useCallback(
+    async (
+      targetPath?: string | null,
+      options?: { pushHistory?: boolean; hiddenOverride?: boolean },
+    ) => {
+      const hidden = options?.hiddenOverride ?? showHidden;
+      setLoading(true);
+      setError(null);
+      try {
+        const res = await sessionBridge.listDirectory(targetPath, hidden);
+        setListing(res);
+        setFilterText("");
+        if (options?.pushHistory !== false) {
+          setHistory((prev) => {
+            const sliced = prev.slice(0, historyIdx + 1);
+            if (sliced[sliced.length - 1] === res.path) return sliced;
+            const next = [...sliced, res.path];
+            setHistoryIdx(next.length - 1);
+            return next;
+          });
+        }
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+      } finally {
+        setLoading(false);
+      }
+    },
+    [historyIdx, showHidden],
+  );
+
+  // 首次打开时拉取系统快捷入口，并自动对齐当前激活终端的工作目录！
+  const initializedRef = useRef(false);
+  useEffect(() => {
+    if (!open || initializedRef.current) return;
+    initializedRef.current = true;
+    void sessionBridge.getQuickLocations().then(setQuickLocations);
+
+    const init = async () => {
+      const sid = getActiveSessionId();
+      const cwd = sid ? await sessionBridge.getSessionCwd(sid) : null;
+      await loadDir(cwd || undefined, { pushHistory: true });
+    };
+    void init();
+  }, [open, getActiveSessionId, loadDir]);
+
+  // 切换显示隐藏文件时刷新当前目录
+  const handleToggleHidden = () => {
+    const next = !showHidden;
+    setShowHidden(next);
+    if (listing?.path) {
+      void loadDir(listing.path, { pushHistory: false, hiddenOverride: next });
+    }
+  };
+
+  // 点击页面其他位置收起右键菜单
+  useEffect(() => {
+    if (!contextMenu) return;
+    const close = () => setContextMenu(null);
+    window.addEventListener("click", close);
+    return () => window.removeEventListener("click", close);
+  }, [contextMenu]);
+
+  // 同步当前激活终端的实时工作目录到文件管理器
+  const handleSyncFromTerminal = async () => {
+    const sid = getActiveSessionId();
+    if (!sid) {
+      flashToast("当前没有活跃终端会话");
+      return;
+    }
+    const cwd = await sessionBridge.getSessionCwd(sid);
+    if (cwd) {
+      await loadDir(cwd, { pushHistory: true });
+      flashToast("已同步至终端当前目录");
+    } else {
+      flashToast("未能读取终端当前路径");
+    }
+  };
+
+  // 让终端一键 cd 到指定目录
+  const handleCdInTerminal = async (dirPath: string) => {
+    const ok = await writeToActiveTerminal(`cd ${quoteShellPath(dirPath)}\r`);
+    flashToast(ok ? "已向终端发送 cd 命令" : "当前无活跃终端");
+  };
+
+  // 将安全引号路径插入终端当前光标处
+  const handleInsertPath = async (targetPath: string) => {
+    const ok = await writeToActiveTerminal(`${quoteShellPath(targetPath)} `);
+    flashToast(ok ? "已插入路径到终端" : "当前无活跃终端");
+  };
+
+  const handleCopyPath = async (targetPath: string) => {
+    try {
+      await navigator.clipboard.writeText(targetPath);
+      flashToast("已复制完整路径");
+    } catch {
+      flashToast("复制失败");
+    }
+  };
+
+  const handleOpenPreview = async (entry: FsEntry) => {
+    setSelectedPath(entry.path);
+    setPreviewLoading(true);
+    try {
+      const res = await sessionBridge.readFilePreview(entry.path);
+      setPreview(res);
+    } catch (err) {
+      flashToast(err instanceof Error ? err.message : "预览失败");
+      setPreview(null);
+    } finally {
+      setPreviewLoading(false);
+    }
+  };
+
+  const handleCreateDir = async () => {
+    if (!listing?.path || !newDirName.trim()) {
+      setCreatingDir(false);
+      return;
+    }
+    try {
+      await sessionBridge.createDirectory(listing.path, newDirName.trim());
+      setNewDirName("");
+      setCreatingDir(false);
+      await loadDir(listing.path, { pushHistory: false });
+      flashToast("已创建文件夹");
+    } catch (err) {
+      flashToast(err instanceof Error ? err.message : "创建失败");
+    }
+  };
+
+  const handleRenameSubmit = async () => {
+    if (!renamingEntry || !renameDraft.trim()) {
+      setRenamingEntry(null);
+      return;
+    }
+    if (renameDraft.trim() === renamingEntry.name) {
+      setRenamingEntry(null);
+      return;
+    }
+    try {
+      await sessionBridge.renameEntry(renamingEntry.path, renameDraft.trim());
+      setRenamingEntry(null);
+      if (listing?.path) {
+        await loadDir(listing.path, { pushHistory: false });
+      }
+      flashToast("已重命名");
+    } catch (err) {
+      flashToast(err instanceof Error ? err.message : "重命名失败");
+    }
+  };
+
+  const handleConfirmTrash = async () => {
+    if (!confirmTrashEntry) return;
+    const target = confirmTrashEntry;
+    setConfirmTrashEntry(null);
+    try {
+      await sessionBridge.trashEntry(target.path);
+      if (preview?.path === target.path) {
+        setPreview(null);
+        setSelectedPath(null);
+      }
+      if (listing?.path) {
+        await loadDir(listing.path, { pushHistory: false });
+      }
+      flashToast(`已将「${target.name}」移至废纸篓`);
+    } catch (err) {
+      flashToast(err instanceof Error ? err.message : "移至废纸篓失败");
+    }
+  };
+
+  // 构建面包屑路径段（主目录自动折叠为 ~ 显示）
+  const breadcrumbs = useMemo(() => {
+    if (!listing) return [];
+    const { path, homePath } = listing;
+    const segments: { label: string; fullPath: string }[] = [];
+
+    if (homePath && (path === homePath || path.startsWith(`${homePath}/`))) {
+      segments.push({ label: "~", fullPath: homePath });
+      const rest = path.slice(homePath.length).split("/").filter(Boolean);
+      let acc = homePath;
+      for (const part of rest) {
+        acc = `${acc}/${part}`;
+        segments.push({ label: part, fullPath: acc });
+      }
+      return segments;
+    }
+
+    const parts = path.split("/").filter(Boolean);
+    segments.push({ label: "/", fullPath: "/" });
+    let acc = "";
+    for (const part of parts) {
+      acc = `${acc}/${part}`;
+      segments.push({ label: part, fullPath: acc });
+    }
+    return segments;
+  }, [listing]);
+
+  const filteredEntries = useMemo(() => {
+    if (!listing) return [];
+    const q = filterText.trim().toLowerCase();
+    const list = q
+      ? listing.entries.filter((e) => e.name.toLowerCase().includes(q))
+      : [...listing.entries];
+
+    list.sort((a, b) => {
+      const aDir = a.kind === "dir" ? 1 : 0;
+      const bDir = b.kind === "dir" ? 1 : 0;
+      if (aDir !== bDir) return bDir - aDir;
+      if (sortBy === "size") return b.size - a.size;
+      if (sortBy === "time") return b.modifiedMs - a.modifiedMs;
+      return a.name.toLowerCase().localeCompare(b.name.toLowerCase());
+    });
+    return list;
+  }, [listing, filterText, sortBy]);
+
+  if (!open) return null;
+
+  const isPinned = Boolean(
+    listing?.path && settings.pinnedDirs.includes(listing.path),
+  );
+  const canBack = historyIdx > 0;
+  const canForward = historyIdx >= 0 && historyIdx < history.length - 1;
+
+  const handleResizeStart = (e: React.MouseEvent) => {
+    e.preventDefault();
+    setDragging(true);
+    const startX = e.clientX;
+    const startW = width;
+    const onMove = (ev: MouseEvent) => {
+      const next = Math.min(540, Math.max(220, startW + (ev.clientX - startX)));
+      setWidth(next);
+    };
+    const onUp = () => {
+      setDragging(false);
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+    };
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+  };
+
+  return (
+    <aside
+      className="relative flex h-full shrink-0 flex-col overflow-hidden text-xs select-none"
+      style={{
+        width: `${width}px`,
+        backgroundColor: theme.ui.surfaceBg,
+        borderRight: `1px solid ${theme.ui.border}`,
+        color: theme.ui.textPrimary,
+      }}
+    >
+      {dragging && <div className="fixed inset-0 z-50 cursor-col-resize" />}
+
+      {/* 右侧边缘拖拽调宽手柄 */}
+      <div
+        onMouseDown={handleResizeStart}
+        title="拖拽调整文件管理器宽度"
+        className="group absolute inset-y-0 right-0 z-30 w-1.5 cursor-col-resize"
+      >
+        <div
+          className={`ml-auto h-full w-[2px] transition-opacity ${
+            dragging ? "opacity-100" : "opacity-0 group-hover:opacity-100"
+          }`}
+          style={{ backgroundColor: theme.ui.accent }}
+        />
+      </div>
+
+      {/* 顶栏控制区 */}
+      <div
+        className="shrink-0 space-y-2 px-2.5 py-2"
+        style={{
+          backgroundColor: theme.ui.titlebarBg,
+          borderBottom: `1px solid ${theme.ui.border}`,
+        }}
+      >
+        {/* 导航 + 终端双向同步动作 */}
+        <div className="flex items-center justify-between gap-1">
+          <div className="flex items-center gap-0.5">
+            <button
+              type="button"
+              disabled={!canBack}
+              title="后退"
+              onClick={() => {
+                if (!canBack) return;
+                const nextIdx = historyIdx - 1;
+                setHistoryIdx(nextIdx);
+                void loadDir(history[nextIdx], { pushHistory: false });
+              }}
+              className="rounded p-1 transition hover:bg-white/10 disabled:opacity-30"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              disabled={!canForward}
+              title="前进"
+              onClick={() => {
+                if (!canForward) return;
+                const nextIdx = historyIdx + 1;
+                setHistoryIdx(nextIdx);
+                void loadDir(history[nextIdx], { pushHistory: false });
+              }}
+              className="rounded p-1 transition hover:bg-white/10 disabled:opacity-30"
+            >
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              disabled={!listing?.parentPath}
+              title="上级目录"
+              onClick={() =>
+                listing?.parentPath && void loadDir(listing.parentPath)
+              }
+              className="rounded p-1 transition hover:bg-white/10 disabled:opacity-30"
+            >
+              <ArrowUp className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              title="主目录 (~)"
+              onClick={() => void loadDir(listing?.homePath || "~")}
+              className="rounded p-1 transition hover:bg-white/10"
+            >
+              <Home className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              title="同步当前终端的实时工作目录"
+              onClick={() => void handleSyncFromTerminal()}
+              className="rounded p-1 transition hover:bg-white/10"
+              style={{ color: theme.ui.textMuted }}
+            >
+              <Crosshair className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              title="让终端一键 cd 到当前浏览目录"
+              onClick={() =>
+                listing?.path && void handleCdInTerminal(listing.path)
+              }
+              className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium transition hover:brightness-110"
+              style={{
+                backgroundColor: theme.ui.accentSoft,
+                color: theme.ui.accent,
+              }}
+            >
+              <Terminal className="h-3 w-3" />
+              <span>cd</span>
+            </button>
+            <button
+              type="button"
+              title="显示/隐藏点文件 (.env / .git)"
+              onClick={handleToggleHidden}
+              className="rounded px-1.5 py-0.5 font-mono text-[10px] transition"
+              style={{
+                backgroundColor: showHidden
+                  ? theme.ui.accentSoft
+                  : "transparent",
+                color: showHidden ? theme.ui.accent : theme.ui.textMuted,
+                border: `1px solid ${showHidden ? theme.ui.accent : theme.ui.border}`,
+              }}
+            >
+              .*
+            </button>
+            <button
+              type="button"
+              title="新建文件夹"
+              onClick={() => {
+                setCreatingDir(true);
+                setNewDirName("");
+              }}
+              className="rounded p-1 transition hover:bg-white/10"
+              style={{ color: theme.ui.textMuted }}
+            >
+              <FolderPlus className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              title="刷新"
+              onClick={() =>
+                listing?.path && void loadDir(listing.path, { pushHistory: false })
+              }
+              className="rounded p-1 transition hover:bg-white/10"
+              style={{ color: theme.ui.textMuted }}
+            >
+              <RefreshCw
+                className={`h-3 w-3 ${loading ? "animate-spin" : ""}`}
+              />
+            </button>
+            <button
+              type="button"
+              title="收起文件管理器 (⌘E)"
+              onClick={() => setOpen(false)}
+              className="rounded p-1 transition hover:bg-white/10"
+              style={{ color: theme.ui.textMuted }}
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+
+        {/* 可点击 / 可直接输入跳转的面包屑路径栏 */}
+        <div
+          className="flex items-center gap-1 rounded-lg px-2 py-1"
+          style={{
+            backgroundColor: theme.ui.elevatedBg,
+            border: `1px solid ${theme.ui.border}`,
+          }}
+        >
+          {editingPath ? (
+            <form
+              className="flex flex-1 items-center gap-1"
+              onSubmit={(e) => {
+                e.preventDefault();
+                setEditingPath(false);
+                if (pathDraft.trim()) {
+                  void loadDir(pathDraft.trim());
+                }
+              }}
+            >
+              <input
+                ref={pathInputRef}
+                value={pathDraft}
+                onChange={(e) => setPathDraft(e.target.value)}
+                onBlur={() => setEditingPath(false)}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") setEditingPath(false);
+                }}
+                placeholder="输入绝对路径或 ~/目录 回车跳转..."
+                className="w-full bg-transparent font-mono text-[11px] outline-none"
+              />
+            </form>
+          ) : (
+            <div
+              onDoubleClick={() => {
+                setPathDraft(listing?.path || "~");
+                setEditingPath(true);
+                requestAnimationFrame(() => pathInputRef.current?.select());
+              }}
+              title="单击切换目录，双击直接输入路径跳转"
+              className="no-scrollbar flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto whitespace-nowrap font-mono text-[11px]"
+            >
+              {breadcrumbs.map((seg, idx) => (
+                <span key={seg.fullPath} className="inline-flex items-center">
+                  {idx > 0 && <span className="mx-0.5 opacity-35">/</span>}
+                  <button
+                    type="button"
+                    onClick={() => void loadDir(seg.fullPath)}
+                    className={`rounded px-1 py-0.5 transition hover:bg-white/10 ${
+                      idx === breadcrumbs.length - 1
+                        ? "font-semibold"
+                        : "opacity-70"
+                    }`}
+                  >
+                    {seg.label}
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+
+          <button
+            type="button"
+            title="直接输入路径跳转"
+            onClick={() => {
+              setPathDraft(listing?.path || "~");
+              setEditingPath(true);
+              requestAnimationFrame(() => pathInputRef.current?.select());
+            }}
+            className="shrink-0 rounded p-0.5 opacity-60 transition hover:bg-white/10 hover:opacity-100"
+          >
+            <Pencil className="h-3 w-3" />
+          </button>
+          <button
+            type="button"
+            title={isPinned ? "取消收藏当前目录" : "收藏当前目录（同时可在 ⌘K 秒切）"}
+            onClick={() => listing?.path && togglePinnedDir(listing.path)}
+            className="shrink-0 rounded p-0.5 transition hover:bg-white/10"
+            style={{ color: isPinned ? "#fbbf24" : theme.ui.textMuted }}
+          >
+            <Star
+              className="h-3 w-3"
+              fill={isPinned ? "#fbbf24" : "none"}
+            />
+          </button>
+        </div>
+
+        {/* 快速过滤 + 排序 */}
+        <div className="flex items-center gap-1.5">
+          <div
+            className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-2 py-1"
+            style={{
+              backgroundColor: theme.ui.elevatedBg,
+              border: `1px solid ${theme.ui.border}`,
+            }}
+          >
+            <Search className="h-3 w-3 shrink-0 opacity-50" />
+            <input
+              value={filterText}
+              onChange={(e) => setFilterText(e.target.value)}
+              placeholder="过滤当前目录..."
+              className="w-full bg-transparent text-[11px] outline-none placeholder:opacity-45"
+            />
+            {filterText && (
+              <button
+                type="button"
+                onClick={() => setFilterText("")}
+                className="opacity-60 hover:opacity-100"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            )}
+          </div>
+          <select
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as SortBy)}
+            className="rounded-md px-1.5 py-1 text-[11px] outline-none"
+            style={{
+              backgroundColor: theme.ui.elevatedBg,
+              border: `1px solid ${theme.ui.border}`,
+              color: theme.ui.textPrimary,
+            }}
+          >
+            <option value="name">名称</option>
+            <option value="size">大小</option>
+            <option value="time">时间</option>
+          </select>
+        </div>
+
+        {/* 收藏目录 + 系统快捷入口条 */}
+        <div className="no-scrollbar flex items-center gap-1 overflow-x-auto whitespace-nowrap">
+          {settings.pinnedDirs.map((dir) => {
+            const label = dir.split(/[\\/]/).filter(Boolean).pop() || dir;
+            const active = listing?.path === dir;
+            return (
+              <button
+                key={`pin-${dir}`}
+                type="button"
+                title={dir}
+                onClick={() => void loadDir(dir)}
+                className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium transition hover:brightness-115"
+                style={{
+                  backgroundColor: active
+                    ? theme.ui.accentSoft
+                    : theme.ui.elevatedBg,
+                  color: active ? theme.ui.accent : theme.ui.textPrimary,
+                  border: `1px solid ${active ? theme.ui.accent : theme.ui.border}`,
+                }}
+              >
+                <Star className="h-2.5 w-2.5 text-amber-400" fill="#fbbf24" />
+                <span>{label}</span>
+              </button>
+            );
+          })}
+          {quickLocations.map((loc) => {
+            if (settings.pinnedDirs.includes(loc.path)) return null;
+            const active = listing?.path === loc.path;
+            return (
+              <button
+                key={loc.path}
+                type="button"
+                title={loc.path}
+                onClick={() => void loadDir(loc.path)}
+                className="shrink-0 rounded px-1.5 py-0.5 text-[10px] transition hover:brightness-115"
+                style={{
+                  backgroundColor: active
+                    ? theme.ui.accentSoft
+                    : theme.ui.elevatedBg,
+                  color: active ? theme.ui.accent : theme.ui.textMuted,
+                  border: `1px solid ${theme.ui.border}`,
+                }}
+              >
+                {loc.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* 行内新建文件夹输入框 */}
+      {creatingDir && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void handleCreateDir();
+          }}
+          className="flex items-center gap-1.5 px-2.5 py-1.5"
+          style={{
+            backgroundColor: theme.ui.elevatedBg,
+            borderBottom: `1px solid ${theme.ui.border}`,
+          }}
+        >
+          <FolderPlus className="h-3.5 w-3.5 shrink-0" style={{ color: theme.ui.accent }} />
+          <input
+            autoFocus
+            value={newDirName}
+            onChange={(e) => setNewDirName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") setCreatingDir(false);
+            }}
+            placeholder="输入新文件夹名称，回车创建"
+            className="min-w-0 flex-1 bg-transparent text-[11px] outline-none"
+          />
+          <button
+            type="submit"
+            className="rounded p-1 hover:bg-white/10"
+            style={{ color: theme.ui.accent }}
+          >
+            <Check className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setCreatingDir(false)}
+            className="rounded p-1 opacity-60 hover:opacity-100"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </form>
+      )}
+
+      {/* 轻量 Toast 反馈条 */}
+      {toast && (
+        <div
+          className="px-3 py-1 text-[11px] font-medium"
+          style={{
+            backgroundColor: theme.ui.accentSoft,
+            color: theme.ui.accent,
+            borderBottom: `1px solid ${theme.ui.border}`,
+          }}
+        >
+          {toast}
+        </div>
+      )}
+
+      {/* 文件与目录滚动列表 */}
+      <div className="min-h-0 flex-1 overflow-y-auto p-1.5">
+        {error ? (
+          <div className="m-2 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-[11px] text-red-400">
+            {error}
+          </div>
+        ) : filteredEntries.length === 0 ? (
+          <div className="py-12 text-center text-[11px] opacity-50">
+            {loading ? "正在加载目录..." : "当前目录为空或无匹配项"}
+          </div>
+        ) : (
+          <div className="space-y-0.5">
+            {filteredEntries.map((entry) => {
+              const isSelected = selectedPath === entry.path;
+              const isRenaming = renamingEntry?.path === entry.path;
+
+              if (isRenaming) {
+                return (
+                  <form
+                    key={entry.path}
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void handleRenameSubmit();
+                    }}
+                    className="flex items-center gap-1.5 rounded-lg px-2 py-1"
+                    style={{
+                      backgroundColor: theme.ui.elevatedBg,
+                      border: `1px solid ${theme.ui.accent}`,
+                    }}
+                  >
+                    {renderEntryIcon(entry, theme)}
+                    <input
+                      autoFocus
+                      value={renameDraft}
+                      onChange={(e) => setRenameDraft(e.target.value)}
+                      onBlur={() => setRenamingEntry(null)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Escape") setRenamingEntry(null);
+                      }}
+                      className="min-w-0 flex-1 bg-transparent text-[11px] outline-none"
+                    />
+                  </form>
+                );
+              }
+
+              return (
+                <div
+                  key={entry.path}
+                  onClick={() => {
+                    if (entry.kind === "dir") {
+                      void loadDir(entry.path);
+                    } else {
+                      void handleOpenPreview(entry);
+                    }
+                  }}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    setContextMenu({ x: e.clientX, y: e.clientY, entry });
+                  }}
+                  className="group flex cursor-pointer items-center justify-between gap-2 rounded-lg px-2 py-1.5 transition hover:bg-white/5"
+                  style={{
+                    backgroundColor: isSelected
+                      ? theme.ui.accentSoft
+                      : undefined,
+                    opacity: entry.isHidden ? 0.72 : 1,
+                  }}
+                >
+                  <div className="flex min-w-0 items-center gap-2">
+                    {renderEntryIcon(entry, theme)}
+                    <span
+                      className={`truncate text-[12px] ${
+                        entry.kind === "dir" ? "font-medium" : ""
+                      }`}
+                    >
+                      {entry.name}
+                    </span>
+                  </div>
+
+                  <div className="flex shrink-0 items-center gap-1">
+                    <span className="font-mono text-[10px] opacity-45 group-hover:hidden">
+                      {entry.kind === "dir" ? "" : formatFileSize(entry.size)}
+                    </span>
+                    <button
+                      type="button"
+                      title="插入路径到终端光标处"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void handleInsertPath(entry.path);
+                      }}
+                      className="hidden rounded p-1 transition hover:bg-white/15 group-hover:inline-flex"
+                      style={{ color: theme.ui.accent }}
+                    >
+                      <CornerDownLeft className="h-3 w-3" />
+                    </button>
+                    {entry.kind === "dir" && (
+                      <button
+                        type="button"
+                        title="在终端中 cd 到此目录"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void handleCdInTerminal(entry.path);
+                        }}
+                        className="hidden rounded p-1 transition hover:bg-white/15 group-hover:inline-flex"
+                        style={{ color: theme.ui.textMuted }}
+                      >
+                        <Terminal className="h-3 w-3" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* 底部内置极速文件预览卡（文本 / JSON / 图片） */}
+      {(preview || previewLoading) && (
+        <div
+          className="flex max-h-[240px] shrink-0 flex-col overflow-hidden"
+          style={{
+            backgroundColor: theme.ui.titlebarBg,
+            borderTop: `1px solid ${theme.ui.border}`,
+          }}
+        >
+          <div
+            className="flex shrink-0 items-center justify-between gap-1.5 px-2.5 py-1.5"
+            style={{ borderBottom: `1px solid ${theme.ui.border}` }}
+          >
+            <div className="min-w-0">
+              <div className="truncate font-mono text-[11px] font-semibold">
+                {preview?.name || "正在加载预览..."}
+              </div>
+              {preview && (
+                <div className="text-[10px] opacity-55">
+                  {formatFileSize(preview.size)}
+                  {preview.truncated ? " · 已截取前 128 KB" : ""}
+                </div>
+              )}
+            </div>
+            <div className="flex shrink-0 items-center gap-1">
+              {preview?.kind === "text" &&
+                preview.content &&
+                preview.ext === "json" && (
+                  <button
+                    type="button"
+                    title="发送到右侧 JSON 序列化分析器"
+                    onClick={() => {
+                      if (preview.content) {
+                        sendJsonToToolbox(preview.content);
+                        flashToast("已送入右侧 JSON 分析器");
+                      }
+                    }}
+                    className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium transition hover:brightness-110"
+                    style={{
+                      backgroundColor: theme.ui.accentSoft,
+                      color: theme.ui.accent,
+                    }}
+                  >
+                    <Braces className="h-3 w-3" />
+                    <span>JSON分析</span>
+                  </button>
+                )}
+              {preview && (
+                <button
+                  type="button"
+                  title="用系统默认程序打开"
+                  onClick={() => void sessionBridge.openWithDefaultApp(preview.path)}
+                  className="rounded p-1 opacity-70 transition hover:bg-white/10 hover:opacity-100"
+                >
+                  <ExternalLink className="h-3 w-3" />
+                </button>
+              )}
+              <button
+                type="button"
+                title="关闭预览"
+                onClick={() => {
+                  setPreview(null);
+                  setSelectedPath(null);
+                }}
+                className="rounded p-1 opacity-70 transition hover:bg-white/10 hover:opacity-100"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </div>
+          </div>
+
+          <div className="min-h-0 flex-1 overflow-auto p-2.5 select-text">
+            {previewLoading ? (
+              <div className="flex items-center justify-center py-6 opacity-60">
+                <Loader2 className="h-4 w-4 animate-spin" />
+              </div>
+            ) : preview?.kind === "image" && preview.dataUri ? (
+              <div className="flex items-center justify-center">
+                <img
+                  src={preview.dataUri}
+                  alt={preview.name}
+                  className="max-h-40 rounded-lg object-contain"
+                />
+              </div>
+            ) : preview?.kind === "text" ? (
+              <pre className="whitespace-pre-wrap break-all font-mono text-[11px] leading-relaxed opacity-90">
+                {preview.content}
+              </pre>
+            ) : (
+              <div className="space-y-2 py-4 text-center text-[11px] opacity-65">
+                <div>二进制文件（{formatFileSize(preview?.size ?? 0)}），暂不支持纯文本预览</div>
+                {preview && (
+                  <button
+                    type="button"
+                    onClick={() => void sessionBridge.revealInOs(preview.path)}
+                    className="rounded-md px-2.5 py-1 font-medium"
+                    style={{
+                      backgroundColor: theme.ui.accentSoft,
+                      color: theme.ui.accent,
+                    }}
+                  >
+                    在 Finder 中显示
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* 右键操作菜单 */}
+      {contextMenu && (
+        <div
+          className="fixed z-50 w-48 rounded-xl p-1 shadow-2xl"
+          style={{
+            left: Math.min(contextMenu.x, window.innerWidth - 200),
+            top: Math.min(contextMenu.y, window.innerHeight - 260),
+            backgroundColor: theme.ui.elevatedBg,
+            border: `1px solid ${theme.ui.border}`,
+            color: theme.ui.textPrimary,
+          }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          {contextMenu.entry.kind === "dir" && (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  const p = contextMenu.entry.path;
+                  setContextMenu(null);
+                  void handleCdInTerminal(p);
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs hover:bg-white/10"
+              >
+                <Terminal className="h-3.5 w-3.5" style={{ color: theme.ui.accent }} />
+                <span>在终端中 cd 到此目录</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const p = contextMenu.entry.path;
+                  setContextMenu(null);
+                  createTab(p);
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs hover:bg-white/10"
+              >
+                <FolderOpen className="h-3.5 w-3.5" />
+                <span>在此目录新建终端标签</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const p = contextMenu.entry.path;
+                  setContextMenu(null);
+                  togglePinnedDir(p);
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs hover:bg-white/10"
+              >
+                <Star className="h-3.5 w-3.5 text-amber-400" />
+                <span>
+                  {settings.pinnedDirs.includes(contextMenu.entry.path)
+                    ? "取消收藏此目录"
+                    : "收藏此目录"}
+                </span>
+              </button>
+            </>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              const p = contextMenu.entry.path;
+              setContextMenu(null);
+              void handleInsertPath(p);
+            }}
+            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs hover:bg-white/10"
+          >
+            <CornerDownLeft className="h-3.5 w-3.5" />
+            <span>插入路径到终端</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const p = contextMenu.entry.path;
+              setContextMenu(null);
+              void handleCopyPath(p);
+            }}
+            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs hover:bg-white/10"
+          >
+            <Copy className="h-3.5 w-3.5" />
+            <span>复制完整路径</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const p = contextMenu.entry.path;
+              setContextMenu(null);
+              void sessionBridge.revealInOs(p);
+            }}
+            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs hover:bg-white/10"
+          >
+            <ExternalLink className="h-3.5 w-3.5" />
+            <span>在 Finder 中显示</span>
+          </button>
+          <div
+            className="my-1 h-[1px]"
+            style={{ backgroundColor: theme.ui.border }}
+          />
+          <button
+            type="button"
+            onClick={() => {
+              const target = contextMenu.entry;
+              setContextMenu(null);
+              setRenamingEntry(target);
+              setRenameDraft(target.name);
+            }}
+            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs hover:bg-white/10"
+          >
+            <Pencil className="h-3.5 w-3.5" />
+            <span>重命名</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const target = contextMenu.entry;
+              setContextMenu(null);
+              setConfirmTrashEntry(target);
+            }}
+            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-red-400 hover:bg-red-500/15"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+            <span>移至废纸篓</span>
+          </button>
+        </div>
+      )}
+
+      {/* 安全移至废纸篓二次确认弹窗 */}
+      {confirmTrashEntry && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-[2px]"
+          onMouseDown={() => setConfirmTrashEntry(null)}
+        >
+          <div
+            className="w-full max-w-sm space-y-4 rounded-2xl p-5 shadow-2xl"
+            style={{
+              backgroundColor: theme.ui.surfaceBg,
+              border: `1px solid ${theme.ui.border}`,
+              color: theme.ui.textPrimary,
+            }}
+            onMouseDown={(e) => e.stopPropagation()}
+          >
+            <div className="text-sm font-semibold">确认移至废纸篓？</div>
+            <p className="text-xs leading-relaxed opacity-80">
+              将把 <span className="font-mono font-semibold">{confirmTrashEntry.name}</span>{" "}
+              移入系统废纸篓（可在系统废纸篓中找回）。
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmTrashEntry(null)}
+                className="rounded-lg px-3 py-1.5 text-xs hover:bg-white/10"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleConfirmTrash()}
+                className="rounded-lg bg-red-500 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-red-600"
+              >
+                移至废纸篓
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </aside>
+  );
+}

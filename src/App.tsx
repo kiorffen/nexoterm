@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { CommandPalette } from "./components/CommandPalette";
+import { FileExplorer } from "./components/FileExplorer";
 import { SettingsModal } from "./components/SettingsModal";
 import { SplitPaneContainer } from "./components/SplitPaneContainer";
 import { StatusBar } from "./components/StatusBar";
@@ -24,6 +25,7 @@ export default function App() {
   const setCommandPaletteOpen = useWorkspaceStore((s) => s.setCommandPaletteOpen);
   const setSettingsOpen = useWorkspaceStore((s) => s.setSettingsOpen);
   const toggleTools = useWorkspaceStore((s) => s.toggleTools);
+  const toggleFileExplorer = useWorkspaceStore((s) => s.toggleFileExplorer);
   const triggerSearchInActivePane = useWorkspaceStore(
     (s) => s.triggerSearchInActivePane,
   );
@@ -90,6 +92,12 @@ export default function App() {
       if ((isMac ? e.metaKey : e.ctrlKey) && key === "j") {
         e.preventDefault();
         toggleTools();
+        return;
+      }
+
+      if ((isMac ? e.metaKey : e.ctrlKey) && key === "e") {
+        e.preventDefault();
+        toggleFileExplorer();
         return;
       }
 
@@ -164,6 +172,7 @@ export default function App() {
     splitActivePane,
     setCommandPaletteOpen,
     toggleTools,
+    toggleFileExplorer,
     triggerSearchInActivePane,
     setSettingsOpen,
     updateSettings,
@@ -181,8 +190,9 @@ export default function App() {
     >
       <TitleBar />
 
-      {/* 主工作区：左侧多标签终端 + 右侧可拉伸 Tools 抽屉 */}
+      {/* 主工作区：左侧文件管理器 + 中间多标签终端 + 右侧可拉伸 Tools 抽屉 */}
       <div className="flex min-h-0 flex-1 overflow-hidden">
+        <FileExplorer />
         <main className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
           {tabs.map((tab) => {
             const isVisible = tab.id === activeTabId;

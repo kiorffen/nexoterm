@@ -18,7 +18,7 @@
 
 <p align="center">
   <a href="https://github.com/kiorffen/nexoterm/releases"><img src="https://img.shields.io/github/v/release/kiorffen/nexoterm?style=flat-square&color=38bdf8" alt="Release" /></a>
-  <img src="https://img.shields.io/badge/macOS%20DMG-2.17%20MiB-34d399?style=flat-square" alt="Bundle Size" />
+  <img src="https://img.shields.io/badge/macOS%20DMG-2.19%20MiB-34d399?style=flat-square" alt="Bundle Size" />
   <img src="https://img.shields.io/badge/Tauri%20v2-Rust-f97316?style=flat-square" alt="Tauri v2" />
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-a78bfa?style=flat-square" alt="MIT License" /></a>
 </p>
@@ -45,22 +45,29 @@ Most modern web-tech terminals (like Electron-based emulators) ship an entire Ch
 
 ## Key Highlights
 
-### 1. Built-in Developer Toolbox (`⌘J` / `Ctrl+J`)
+### 1. Built-in File Explorer with Two-Way Terminal Sync (`⌘E` / `Ctrl+E`)
+Toggle a sleek resizable left sidebar that coexists cleanly alongside the terminal and right-hand Toolbox (creating a true 3-pane workspace):
+- **Two-Way Directory Sync**: Jump the active terminal directly into any browsed folder (`cd`), open a new tab at that directory, or pull the active shell's live working directory back into the explorer (`⌖`) without touching your `.zshrc`.
+- **Rapid Directory Navigation**: Editable breadcrumb address bar (supports `~/` expansion), Back/Forward history, **Pinned Directory Bookmarks (★)** synced with `⌘K` Command Palette for instant terminal `cd`, plus quick filter, sorting, and `.*` dotfiles toggle.
+- **Instant Preview & Toolbox Handoff**: Preview code, configs, logs, and images (PNG/JPG/WebP/SVG) inline; send any `.json` file straight into the right-hand **JSON Serialization Analyzer** in one click, or insert safely-quoted paths (`↵`) into your shell cursor.
+- **Safe File Operations**: Create folders, rename inline, reveal in Finder/Explorer, open with default app, and safely move items to the OS Trash with confirmation.
+
+### 2. Built-in Developer Toolbox (`⌘J` / `Ctrl+J`)
 Slide open a resizable side drawer right next to your active terminal — copy logs, IPs, or escaped JSON from your shell and inspect them without losing terminal context (plus one-click wide-screen mode `⤢`):
 - **BIN Prefix Lookup**: Identify card scheme (Visa, Mastercard, UnionPay, Amex, JCB, etc.), issuer bank, card type, and country from public 6–8 digit BIN prefixes via a built-in offline database + Rust HTTP fallback (`binlist.net`). Never stores full card numbers.
 - **IP Purity & Multi-Exit Diagnostics**: Inspired by `ip.coffee`, probes multiple exit routes in parallel, checks any IPv4/IPv6 address, and presents a **0–100 Purity Ring Score**, residential vs. IDC/datacenter classification, ASN/ISP/geo breakdown, and a 6-point risk matrix (IDC, Proxy, VPN, Tor, Abuse, Mobile).
 - **JSON Serialization Analyzer**: Zero-latency local JSON workbench featuring **auto-unescape for double-serialized log strings (`\"...\"`)**, pretty-print (2/4 spaces), minify, escape, key sorting, syntax error diagnostics, and an **interactive collapsible Tree View with one-click JSONPath copy** (`$.node.asn`).
 
-### 2. Lossless Recursive Split-Pane Engine
+### 3. Lossless Recursive Split-Pane Engine
 - Split horizontally (`⌘⇧D`) or vertically (`⌘D`) to arbitrary depth and drag dividers smoothly.
 - Layout computation is decoupled from a flat terminal mounting layer — **splitting or closing any pane never unmounts existing terminals**, preserving 100% of scrollback history and running processes.
 
-### 3. 11 Curated Themes + Visual Theme Studio
+### 4. 11 Curated Themes + Visual Theme Studio
 - Ships with 11 classic dark & light themes: **Midnight Aurora**, **Solarized Dark**, **Solarized Light**, **Dracula**, **One Dark Pro**, **Gruvbox Dark**, **Obsidian Emerald**, **Tokyo Night**, **Catppuccin Mocha**, **Nord Frost**, and **Daylight Paper**.
 - Built-in **Theme Studio** (`⌘,`) to fork any preset, tweak core + 16 ANSI colors with live terminal preview, and **import/export JSON themes** (compatible with NexoTerm, Windows Terminal, and xterm JSON formats).
 - Classic **Block cursor** by default (hollow outline when unfocused), switchable live to Bar or Underline via Settings or Command Palette.
 
-### 4. Native macOS Polish & Cross-Platform Architecture
+### 5. Native macOS Polish & Cross-Platform Architecture
 - Seamless macOS `Overlay` titlebar with aligned traffic lights, full blank-area window dragging, and double-click maximize/restore.
 - Minimalist icon-only toolbar keeps visual noise near zero.
 - Backend `ActiveSession` Rust Trait makes extending to **SSH, SFTP, Docker exec, Serial, or AI workflows** clean and modular.
@@ -96,6 +103,7 @@ Slide open a resizable side drawer right next to your active terminal — copy l
 | Split Horizontally (Down) | `⌘ ⇧ D` | `Ctrl + Alt + D` |
 | Focus Previous / Next Pane | `⌘ [` / `⌘ ]` | `Ctrl + Shift + [` / `]` |
 | Switch Tab 1–9 | `⌘ 1` – `⌘ 9` | Click Tab |
+| Toggle File Explorer | `⌘ E` | `Ctrl + E` |
 | Toggle Developer Toolbox | `⌘ J` | `Ctrl + J` |
 | Open Command Palette | `⌘ K` | `Ctrl + K` |
 | Search in Terminal | `⌘ F` | `Ctrl + Shift + F` |
@@ -109,14 +117,15 @@ Slide open a resizable side drawer right next to your active terminal — copy l
 ```text
 nexoterm/
 ├── src/                      # React 19 + TypeScript + Tailwind v4 Frontend
-│   ├── components/           # TitleBar / SplitPaneContainer / TerminalPane / CommandPalette / SettingsModal
+│   ├── components/           # TitleBar / FileExplorer / SplitPaneContainer / TerminalPane / CommandPalette / SettingsModal
 │   │   └── tools/            # Resizable ToolsDrawer + BinTool / IpPurityTool / JsonTool
 │   ├── core/                 # Tauri IPC bridge (sessionBridge)
 │   ├── store/                # Zustand workspace store & split-tree layout state
 │   ├── themes/               # 11 built-in themes + Theme Studio derivation & JSON parser
 │   └── types/                # Strict TypeScript contracts
 ├── src-tauri/                # Rust (Tauri v2) Native Backend
-│   ├── src/session/          # ActiveSession trait + cross-platform LocalPtySession (portable-pty)
+│   ├── src/session/          # ActiveSession trait + cross-platform LocalPtySession (portable-pty + live CWD)
+│   ├── src/fs_manager.rs     # Native local filesystem explorer, safe OS trash & file preview
 │   ├── src/tools.rs          # Native async HTTP services for BIN lookup & IP purity diagnostics
 │   ├── src/settings.rs       # Cross-platform JSON settings & custom themes persistence
 │   └── src/commands.rs       # Tauri invoke command surface
@@ -153,7 +162,8 @@ npm run tauri:build
 - [x] Lossless recursive split panes, multi-tabs & native macOS titlebar
 - [x] 11 classic themes + Visual Theme Studio (JSON import/export) + Block cursor
 - [x] Built-in Developer Toolbox (`⌘J`): BIN Lookup, IP Purity Diagnostics, JSON Analyzer
-- [ ] SSH profile manager (keys, `~/.ssh/config`, JumpHost) & SFTP sidebar
+- [x] Built-in File Explorer (`⌘E`): two-way terminal CWD sync, bookmarks, preview & OS trash
+- [ ] SSH profile manager (keys, `~/.ssh/config`, JumpHost) & SFTP remote file browser
 - [ ] Command snippets & plugin extension API
 - [ ] Built-in AI terminal assistant (command generation & error diagnostics)
 - [ ] Automated GitHub Actions cross-platform releases (macOS Universal + Windows)

@@ -59,6 +59,10 @@ pub trait ActiveSession: Send + Sync {
     fn write(&self, data: &[u8]) -> Result<(), String>;
     fn resize(&self, cols: u16, rows: u16) -> Result<(), String>;
     fn close(&self);
+    /// 获取当前会话的实时工作目录（用于与文件管理器双向同步）
+    fn current_cwd(&self) -> Option<String> {
+        None
+    }
 }
 
 /// 全局线程安全会话管理器
@@ -111,6 +115,11 @@ impl SessionManager {
         if let Some(session) = self.sessions.lock().remove(session_id) {
             session.close();
         }
+    }
+
+    pub fn current_cwd(&self, session_id: &str) -> Option<String> {
+        let sessions = self.sessions.lock();
+        sessions.get(session_id).and_then(|s| s.current_cwd())
     }
 }
 

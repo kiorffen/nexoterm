@@ -161,7 +161,7 @@ export function TerminalPane({
 
       if (
         primary &&
-        ["t", "w", "d", "k", "j", "f", ",", "=", "+", "-", "0", "p", "[", "]"].includes(key)
+        ["t", "w", "d", "k", "j", "e", "f", ",", "=", "+", "-", "0", "p", "[", "]"].includes(key)
       ) {
         return false;
       }
@@ -213,6 +213,7 @@ export function TerminalPane({
         {
           kind: "local",
           shell: initialSettings.defaultShell || undefined,
+          cwd: pane.initialCwd || undefined,
           cols,
           rows,
         },

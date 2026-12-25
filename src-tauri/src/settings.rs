@@ -85,6 +85,8 @@ pub struct AppSettings {
     pub opacity: f32,
     #[serde(default)]
     pub custom_themes: Vec<CustomTheme>,
+    #[serde(default)]
+    pub pinned_dirs: Vec<String>,
 }
 
 impl Default for AppSettings {
@@ -101,6 +103,7 @@ impl Default for AppSettings {
             use_webgl: default_use_webgl(),
             opacity: default_opacity(),
             custom_themes: Vec::new(),
+            pinned_dirs: Vec::new(),
         }
     }
 }
