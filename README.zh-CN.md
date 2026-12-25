@@ -73,6 +73,11 @@
 
 ## 界面预览
 
+### 内置文件管理器与终端双向路径联动（`⌘E`）
+<p align="center">
+  <img src="./docs/screenshots/file-explorer.png" alt="NexoTerm 内置文件管理器" width="92%" />
+</p>
+
 ### 内置开发者工具箱（`⌘J` · Solarized Dark）
 <p align="center">
   <img src="./docs/screenshots/tools-drawer.png" alt="NexoTerm 内置开发者工具箱" width="92%" />

@@ -5,6 +5,7 @@ import {
   ArrowUp,
   Braces,
   Check,
+  ChevronDown,
   Copy,
   CornerDownLeft,
   Crosshair,
@@ -126,6 +127,7 @@ export function FileExplorer() {
   const [showHidden, setShowHidden] = useState(false);
   const [filterText, setFilterText] = useState("");
   const [sortBy, setSortBy] = useState<SortBy>("name");
+  const [sortMenuOpen, setSortMenuOpen] = useState(false);
   const [quickLocations, setQuickLocations] = useState<QuickLocation[]>([]);
 
   // 浏览器式前进/后退历史栈
@@ -216,13 +218,16 @@ export function FileExplorer() {
     }
   };
 
-  // 点击页面其他位置收起右键菜单
+  // 点击页面其他位置收起右键菜单与排序下拉菜单
   useEffect(() => {
-    if (!contextMenu) return;
-    const close = () => setContextMenu(null);
+    if (!contextMenu && !sortMenuOpen) return;
+    const close = () => {
+      setContextMenu(null);
+      setSortMenuOpen(false);
+    };
     window.addEventListener("click", close);
     return () => window.removeEventListener("click", close);
-  }, [contextMenu]);
+  }, [contextMenu, sortMenuOpen]);
 
   // 同步当前激活终端的实时工作目录到文件管理器
   const handleSyncFromTerminal = async () => {
@@ -677,20 +682,65 @@ export function FileExplorer() {
               </button>
             )}
           </div>
-          <select
-            value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as SortBy)}
-            className="rounded-md px-1.5 py-1 text-[11px] outline-none"
-            style={{
-              backgroundColor: theme.ui.elevatedBg,
-              border: `1px solid ${theme.ui.border}`,
-              color: theme.ui.textPrimary,
-            }}
-          >
-            <option value="name">名称</option>
-            <option value="size">大小</option>
-            <option value="time">时间</option>
-          </select>
+          {/* 自定义哑光平面排序菜单（替代 macOS WKWebView 带反光的原生 <select>） */}
+          <div className="relative shrink-0" onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              onClick={() => setSortMenuOpen((v) => !v)}
+              className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] transition hover:brightness-110"
+              style={{
+                backgroundColor: theme.ui.elevatedBg,
+                border: `1px solid ${sortMenuOpen ? theme.ui.accent : theme.ui.border}`,
+                color: theme.ui.textPrimary,
+              }}
+            >
+              <span>
+                {sortBy === "name" ? "名称" : sortBy === "size" ? "大小" : "时间"}
+              </span>
+              <ChevronDown className="h-3 w-3 opacity-60" />
+            </button>
+
+            {sortMenuOpen && (
+              <div
+                className="absolute right-0 z-40 mt-1 w-24 rounded-lg p-1 shadow-xl"
+                style={{
+                  backgroundColor: theme.ui.elevatedBg,
+                  border: `1px solid ${theme.ui.border}`,
+                  color: theme.ui.textPrimary,
+                }}
+              >
+                {(
+                  [
+                    { id: "name", label: "名称" },
+                    { id: "size", label: "大小" },
+                    { id: "time", label: "时间" },
+                  ] as { id: SortBy; label: string }[]
+                ).map((opt) => {
+                  const active = sortBy === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        setSortBy(opt.id);
+                        setSortMenuOpen(false);
+                      }}
+                      className="flex w-full items-center justify-between rounded-md px-2 py-1 text-left text-[11px] transition hover:bg-white/10"
+                      style={{
+                        backgroundColor: active
+                          ? theme.ui.accentSoft
+                          : "transparent",
+                        color: active ? theme.ui.accent : theme.ui.textPrimary,
+                      }}
+                    >
+                      <span>{opt.label}</span>
+                      {active && <Check className="h-3 w-3" />}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </div>
 
         {/* 收藏目录 + 系统快捷入口条 */}
@@ -822,7 +872,7 @@ export function FileExplorer() {
                       e.preventDefault();
                       void handleRenameSubmit();
                     }}
-                    className="flex items-center gap-1.5 rounded-lg px-2 py-1"
+                    className="flex h-8 items-center gap-1.5 rounded-lg px-2"
                     style={{
                       backgroundColor: theme.ui.elevatedBg,
                       border: `1px solid ${theme.ui.accent}`,
@@ -857,7 +907,7 @@ export function FileExplorer() {
                     e.preventDefault();
                     setContextMenu({ x: e.clientX, y: e.clientY, entry });
                   }}
-                  className="group flex cursor-pointer items-center justify-between gap-2 rounded-lg px-2 py-1.5 transition hover:bg-white/5"
+                  className="group relative flex h-8 cursor-pointer items-center justify-between gap-2 rounded-lg px-2 transition-colors hover:bg-white/5"
                   style={{
                     backgroundColor: isSelected
                       ? theme.ui.accentSoft
@@ -865,10 +915,10 @@ export function FileExplorer() {
                     opacity: entry.isHidden ? 0.72 : 1,
                   }}
                 >
-                  <div className="flex min-w-0 items-center gap-2">
+                  <div className="flex min-w-0 flex-1 items-center gap-2 pr-1">
                     {renderEntryIcon(entry, theme)}
                     <span
-                      className={`truncate text-[12px] ${
+                      className={`truncate text-[12px] leading-none ${
                         entry.kind === "dir" ? "font-medium" : ""
                       }`}
                     >
@@ -876,36 +926,41 @@ export function FileExplorer() {
                     </span>
                   </div>
 
-                  <div className="flex shrink-0 items-center gap-1">
-                    <span className="font-mono text-[10px] opacity-45 group-hover:hidden">
-                      {entry.kind === "dir" ? "" : formatFileSize(entry.size)}
-                    </span>
-                    <button
-                      type="button"
-                      title="插入路径到终端光标处"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        void handleInsertPath(entry.path);
-                      }}
-                      className="hidden rounded p-1 transition hover:bg-white/15 group-hover:inline-flex"
-                      style={{ color: theme.ui.accent }}
-                    >
-                      <CornerDownLeft className="h-3 w-3" />
-                    </button>
-                    {entry.kind === "dir" && (
+                  {/* 固定槽位 + opacity 切换，彻底杜绝 hover 时行高变化导致的列表上下晃动 */}
+                  <div className="relative flex h-6 shrink-0 items-center justify-end">
+                    {entry.kind !== "dir" && (
+                      <span className="font-mono text-[10px] opacity-45 transition-opacity group-hover:opacity-0">
+                        {formatFileSize(entry.size)}
+                      </span>
+                    )}
+                    <div className="pointer-events-none absolute right-0 flex items-center gap-0.5 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100">
                       <button
                         type="button"
-                        title="在终端中 cd 到此目录"
+                        title="插入路径到终端光标处"
                         onClick={(e) => {
                           e.stopPropagation();
-                          void handleCdInTerminal(entry.path);
+                          void handleInsertPath(entry.path);
                         }}
-                        className="hidden rounded p-1 transition hover:bg-white/15 group-hover:inline-flex"
-                        style={{ color: theme.ui.textMuted }}
+                        className="flex h-6 w-6 items-center justify-center rounded transition hover:bg-white/15"
+                        style={{ color: theme.ui.accent }}
                       >
-                        <Terminal className="h-3 w-3" />
+                        <CornerDownLeft className="h-3 w-3" />
                       </button>
-                    )}
+                      {entry.kind === "dir" && (
+                        <button
+                          type="button"
+                          title="在终端中 cd 到此目录"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void handleCdInTerminal(entry.path);
+                          }}
+                          className="flex h-6 w-6 items-center justify-center rounded transition hover:bg-white/15"
+                          style={{ color: theme.ui.textMuted }}
+                        >
+                          <Terminal className="h-3 w-3" />
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
               );

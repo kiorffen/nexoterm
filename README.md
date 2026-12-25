@@ -76,6 +76,11 @@ Slide open a resizable side drawer right next to your active terminal — copy l
 
 ## Screenshots
 
+### Built-in File Explorer & Two-Way Directory Sync (`⌘E`)
+<p align="center">
+  <img src="./docs/screenshots/file-explorer.png" alt="NexoTerm Built-in File Explorer" width="92%" />
+</p>
+
 ### Built-in Developer Toolbox (`⌘J` · Solarized Dark)
 <p align="center">
   <img src="./docs/screenshots/tools-drawer.png" alt="NexoTerm Built-in Developer Toolbox" width="92%" />
