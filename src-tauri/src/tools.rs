@@ -113,6 +113,59 @@ pub struct ExchangeRatesResult {
     pub cached: bool,
 }
 
+/// 本机 TCP 监听端口项
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ListeningPortItem {
+    pub port: u16,
+    pub protocol: String,
+    pub bind_address: String,
+    pub pid: u32,
+    pub process_name: String,
+    pub user: String,
+    pub command: String,
+}
+
+/// DNS 单条解析记录
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DnsRecordItem {
+    pub record_type: String,
+    pub name: String,
+    pub value: String,
+    pub ttl: u32,
+}
+
+/// TLS/SSL 证书体检结果
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TlsCertInfo {
+    pub ok: bool,
+    pub host: String,
+    pub port: u16,
+    pub protocol: String,
+    pub cipher: String,
+    pub subject: String,
+    pub issuer: String,
+    pub valid_from: String,
+    pub valid_to: String,
+    pub days_remaining: Option<i64>,
+    pub sans: Vec<String>,
+    pub error: Option<String>,
+}
+
+/// DNS 解析 + SSL 证书联合报告
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DnsTlsReport {
+    pub host: String,
+    pub port: u16,
+    pub dns_source: String,
+    pub records: Vec<DnsRecordItem>,
+    pub tls: TlsCertInfo,
+    pub latency_ms: u128,
+}
+
 static HTTP_CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
 static BIN_CACHE: OnceLock<Mutex<HashMap<String, BinLookupResult>>> = OnceLock::new();
 static IP_CACHE: OnceLock<Mutex<HashMap<String, (Instant, IpPurityReport)>>> = OnceLock::new();
@@ -1232,4 +1285,605 @@ pub async fn fetch_exchange_rates(
         .lock()
         .insert(base, (Instant::now(), result.clone()));
     Ok(result)
+}
+
+/// 枚举本机 TCP 监听端口及对应进程（macOS/Linux 使用 lsof + ps，Windows 使用 netstat）
+pub async fn list_listening_ports() -> Result<Vec<ListeningPortItem>, String> {
+    tokio::task::spawn_blocking(list_listening_ports_sync)
+        .await
+        .map_err(|e| format!("枚举监听端口任务失败: {e}"))?
+}
+
+#[cfg(not(target_os = "windows"))]
+fn list_listening_ports_sync() -> Result<Vec<ListeningPortItem>, String> {
+    use std::collections::HashSet;
+    use std::process::Command;
+
+    let output = Command::new("lsof")
+        .args(["-nP", "-iTCP", "-sTCP:LISTEN", "-F", "pcLn"])
+        .output()
+        .map_err(|e| format!("无法执行 lsof: {e}"))?;
+
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let mut items: Vec<ListeningPortItem> = Vec::new();
+    let mut seen: HashSet<(u32, u16, String)> = HashSet::new();
+
+    let mut cur_pid: u32 = 0;
+    let mut cur_proc = String::new();
+    let mut cur_user = String::new();
+
+    for line in stdout.lines() {
+        if line.is_empty() {
+            continue;
+        }
+        let (tag, rest) = line.split_at(1);
+        match tag {
+            "p" => {
+                cur_pid = rest.trim().parse::<u32>().unwrap_or(0);
+                cur_proc.clear();
+                cur_user.clear();
+            }
+            "c" => {
+                cur_proc = rest.trim().to_string();
+            }
+            "L" => {
+                cur_user = rest.trim().to_string();
+            }
+            "n" => {
+                if cur_pid == 0 {
+                    continue;
+                }
+                let endpoint = rest.trim();
+                let Some((addr_raw, port_raw)) = endpoint.rsplit_once(':') else {
+                    continue;
+                };
+                let Ok(port) = port_raw.parse::<u16>() else {
+                    continue;
+                };
+                let bind_address = addr_raw.trim().to_string();
+                let key = (cur_pid, port, bind_address.clone());
+                if seen.insert(key) {
+                    items.push(ListeningPortItem {
+                        port,
+                        protocol: "TCP".to_string(),
+                        bind_address,
+                        pid: cur_pid,
+                        process_name: cur_proc.clone(),
+                        user: cur_user.clone(),
+                        command: String::new(),
+                    });
+                }
+            }
+            _ => {}
+        }
+    }
+
+    // 一次性批量查询完整命令行参数
+    let pids: Vec<String> = {
+        let mut set: Vec<u32> = items.iter().map(|i| i.pid).collect();
+        set.sort_unstable();
+        set.dedup();
+        set.into_iter().map(|p| p.to_string()).collect()
+    };
+
+    if !pids.is_empty() {
+        if let Ok(ps_out) = Command::new("ps")
+            .args(["-o", "pid=,args=", "-p", &pids.join(",")])
+            .output()
+        {
+            let mut cmd_map: HashMap<u32, String> = HashMap::new();
+            for line in String::from_utf8_lossy(&ps_out.stdout).lines() {
+                let trimmed = line.trim();
+                if let Some((pid_str, args)) = trimmed.split_once(char::is_whitespace) {
+                    if let Ok(pid) = pid_str.trim().parse::<u32>() {
+                        cmd_map.insert(pid, args.trim().to_string());
+                    }
+                }
+            }
+            for item in &mut items {
+                if let Some(cmd) = cmd_map.get(&item.pid) {
+                    item.command = cmd.clone();
+                }
+            }
+        }
+    }
+
+    items.sort_by_key(|i| (i.port, i.pid));
+    Ok(items)
+}
+
+#[cfg(target_os = "windows")]
+fn list_listening_ports_sync() -> Result<Vec<ListeningPortItem>, String> {
+    use std::collections::HashSet;
+    use std::process::Command;
+
+    let output = Command::new("netstat")
+        .args(["-ano", "-p", "TCP"])
+        .output()
+        .map_err(|e| format!("无法执行 netstat: {e}"))?;
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let mut items = Vec::new();
+    let mut seen = HashSet::new();
+
+    for line in stdout.lines() {
+        let cols: Vec<&str> = line.split_whitespace().collect();
+        if cols.len() < 5 || !cols[3].eq_ignore_ascii_case("LISTENING") {
+            continue;
+        }
+        let Ok(pid) = cols[4].parse::<u32>() else {
+            continue;
+        };
+        let Some((addr, port_str)) = cols[1].rsplit_once(':') else {
+            continue;
+        };
+        let Ok(port) = port_str.parse::<u16>() else {
+            continue;
+        };
+        if seen.insert((pid, port, addr.to_string())) {
+            items.push(ListeningPortItem {
+                port,
+                protocol: "TCP".to_string(),
+                bind_address: addr.to_string(),
+                pid,
+                process_name: format!("PID {pid}"),
+                user: String::new(),
+                command: String::new(),
+            });
+        }
+    }
+    items.sort_by_key(|i| (i.port, i.pid));
+    Ok(items)
+}
+
+/// 终止本机指定 PID 进程（默认温和 SIGTERM，force=true 发送 SIGKILL）
+pub async fn kill_local_process(pid: u32, force: bool) -> Result<String, String> {
+    if pid <= 1 {
+        return Err("拒绝终止系统关键进程".to_string());
+    }
+    if pid == std::process::id() {
+        return Err("不能终止 NexoTerm 自身进程".to_string());
+    }
+
+    tokio::task::spawn_blocking(move || -> Result<String, String> {
+        use std::process::Command;
+
+        #[cfg(not(target_os = "windows"))]
+        {
+            let sig = if force { "-KILL" } else { "-TERM" };
+            let out = Command::new("kill")
+                .args([sig, &pid.to_string()])
+                .output()
+                .map_err(|e| format!("执行 kill 失败: {e}"))?;
+            if out.status.success() {
+                Ok(format!(
+                    "已向 PID {pid} 发送 {} 信号",
+                    if force { "SIGKILL" } else { "SIGTERM" }
+                ))
+            } else {
+                let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+                if err.to_lowercase().contains("operation not permitted") {
+                    Err(format!("权限不足：PID {pid} 可能属于系统或其他用户进程"))
+                } else if err.to_lowercase().contains("no such process") {
+                    Err(format!("进程 PID {pid} 已不存在"))
+                } else {
+                    Err(format!("终止进程失败: {err}"))
+                }
+            }
+        }
+
+        #[cfg(target_os = "windows")]
+        {
+            let mut cmd = Command::new("taskkill");
+            if force {
+                cmd.arg("/F");
+            }
+            let out = cmd
+                .args(["/PID", &pid.to_string()])
+                .output()
+                .map_err(|e| format!("执行 taskkill 失败: {e}"))?;
+            if out.status.success() {
+                Ok(format!("已终止进程 PID {pid}"))
+            } else {
+                Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
+            }
+        }
+    })
+    .await
+    .map_err(|e| format!("终止进程任务异常: {e}"))?
+}
+
+/// 清洗用户输入的主机名（保留子域名，并提取可选端口号）
+fn normalize_host_and_port(raw: &str) -> Result<(String, u16), String> {
+    let mut s = raw.trim().to_lowercase();
+    if s.is_empty() {
+        return Err("请输入域名或主机名（如 github.com 或 api.example.com:8443）".to_string());
+    }
+    if let Some(idx) = s.find("://") {
+        s = s[idx + 3..].to_string();
+    }
+    if let Some(idx) = s.find('/') {
+        s = s[..idx].to_string();
+    }
+    if let Some(idx) = s.find('?') {
+        s = s[..idx].to_string();
+    }
+    let (host_part, port) = if let Some((h, p)) = s.rsplit_once(':') {
+        if let Ok(port_num) = p.parse::<u16>() {
+            (h.to_string(), port_num)
+        } else {
+            (s, 443)
+        }
+    } else {
+        (s, 443)
+    };
+
+    let host = host_part.trim_matches('.').to_string();
+    if host.is_empty()
+        || !host
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.')
+    {
+        return Err("域名格式无效，仅支持标准 ASCII 域名或 IP".to_string());
+    }
+    Ok((host, port))
+}
+
+async fn query_doh_type(
+    host: String,
+    rtype: &'static str,
+    provider: &'static str,
+) -> Result<Vec<DnsRecordItem>, String> {
+    let url = if provider == "cloudflare" {
+        format!("https://cloudflare-dns.com/dns-query?name={host}&type={rtype}")
+    } else {
+        format!("https://dns.alidns.com/resolve?name={host}&type={rtype}")
+    };
+
+    let resp = http_client()
+        .get(&url)
+        .header("Accept", "application/dns-json")
+        .timeout(Duration::from_secs(5))
+        .send()
+        .await
+        .map_err(|e| format!("{provider} DoH 失败: {e}"))?;
+
+    if !resp.status().is_success() {
+        return Err(format!("{provider} DoH 返回 {}", resp.status()));
+    }
+    let json: Value = resp
+        .json()
+        .await
+        .map_err(|e| format!("{provider} DoH 解析失败: {e}"))?;
+
+    let mut out = Vec::new();
+    if let Some(answers) = json.get("Answer").and_then(Value::as_array) {
+        for ans in answers {
+            let data = ans
+                .get("data")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim()
+                .to_string();
+            if data.is_empty() {
+                continue;
+            }
+            let type_num = ans.get("type").and_then(Value::as_u64).unwrap_or(0);
+            let mapped_type = match type_num {
+                1 => "A",
+                2 => "NS",
+                5 => "CNAME",
+                15 => "MX",
+                16 => "TXT",
+                28 => "AAAA",
+                _ => rtype,
+            };
+            out.push(DnsRecordItem {
+                record_type: mapped_type.to_string(),
+                name: ans
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .unwrap_or(&host)
+                    .trim_end_matches('.')
+                    .to_string(),
+                value: data.trim_end_matches('.').to_string(),
+                ttl: ans.get("TTL").and_then(Value::as_u64).unwrap_or(0) as u32,
+            });
+        }
+    }
+    Ok(out)
+}
+
+async fn query_all_dns(host: &str) -> (String, Vec<DnsRecordItem>) {
+    let types = ["A", "AAAA", "CNAME", "MX", "TXT", "NS"];
+    let mut records = Vec::new();
+
+    // 优先使用阿里 DoH（国内延迟低），若全部失败自动切换 Cloudflare DoH
+    let ali_futs = types
+        .iter()
+        .map(|&t| query_doh_type(host.to_string(), t, "alidns"));
+    let ali_results = futures_join_vec(ali_futs).await;
+    let ali_any_ok = ali_results.iter().any(Result::is_ok);
+    if ali_any_ok {
+        for r in ali_results.into_iter().flatten() {
+            records.extend(r);
+        }
+        dedup_dns_records(&mut records);
+        return ("AliDNS DoH".to_string(), records);
+    }
+
+    let cf_futs = types
+        .iter()
+        .map(|&t| query_doh_type(host.to_string(), t, "cloudflare"));
+    let cf_results = futures_join_vec(cf_futs).await;
+    for r in cf_results.into_iter().flatten() {
+        records.extend(r);
+    }
+    dedup_dns_records(&mut records);
+    ("Cloudflare DoH".to_string(), records)
+}
+
+async fn futures_join_vec<F, T>(iter: impl Iterator<Item = F>) -> Vec<T>
+where
+    F: std::future::Future<Output = T> + Send + 'static,
+    T: Send + 'static,
+{
+    let handles: Vec<_> = iter.map(tokio::spawn).collect();
+    let mut results = Vec::with_capacity(handles.len());
+    for h in handles {
+        if let Ok(v) = h.await {
+            results.push(v);
+        }
+    }
+    results
+}
+
+fn dedup_dns_records(records: &mut Vec<DnsRecordItem>) {
+    let mut seen = std::collections::HashSet::new();
+    records.retain(|r| seen.insert((r.record_type.clone(), r.name.clone(), r.value.clone())));
+}
+
+/// 将 openssl 的 "Mar 15 23:59:59 2027 GMT" 日期换算为距离今天的剩余天数
+fn parse_openssl_days_remaining(date_str: &str) -> Option<i64> {
+    let parts: Vec<&str> = date_str.split_whitespace().collect();
+    if parts.len() < 4 {
+        return None;
+    }
+    let month: i64 = match parts[0] {
+        "Jan" => 1,
+        "Feb" => 2,
+        "Mar" => 3,
+        "Apr" => 4,
+        "May" => 5,
+        "Jun" => 6,
+        "Jul" => 7,
+        "Aug" => 8,
+        "Sep" => 9,
+        "Oct" => 10,
+        "Nov" => 11,
+        "Dec" => 12,
+        _ => return None,
+    };
+    let day: i64 = parts[1].parse().ok()?;
+    let year: i64 = parts[3].parse().ok()?;
+
+    // Howard Hinnant 算法：将公历年月日转换为距 1970-01-01 的天数
+    fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
+        let y = if m <= 2 { y - 1 } else { y };
+        let era = if y >= 0 { y } else { y - 399 } / 400;
+        let yoe = y - era * 400;
+        let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + d - 1;
+        let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+        era * 146097 + doe - 719468
+    }
+
+    let target_days = days_from_civil(year, month, day);
+    let now_secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?
+        .as_secs() as i64;
+    let now_days = now_secs / 86400;
+    Some(target_days - now_days)
+}
+
+async fn inspect_tls_cert(host: &str, port: u16) -> TlsCertInfo {
+    let host_owned = host.to_string();
+    let res = tokio::time::timeout(
+        Duration::from_secs(7),
+        tokio::task::spawn_blocking(move || inspect_tls_cert_sync(&host_owned, port)),
+    )
+    .await;
+
+    match res {
+        Ok(Ok(info)) => info,
+        Ok(Err(e)) => TlsCertInfo {
+            ok: false,
+            host: host.to_string(),
+            port,
+            protocol: String::new(),
+            cipher: String::new(),
+            subject: String::new(),
+            issuer: String::new(),
+            valid_from: String::new(),
+            valid_to: String::new(),
+            days_remaining: None,
+            sans: Vec::new(),
+            error: Some(format!("TLS 检测任务异常: {e}")),
+        },
+        Err(_) => TlsCertInfo {
+            ok: false,
+            host: host.to_string(),
+            port,
+            protocol: String::new(),
+            cipher: String::new(),
+            subject: String::new(),
+            issuer: String::new(),
+            valid_from: String::new(),
+            valid_to: String::new(),
+            days_remaining: None,
+            sans: Vec::new(),
+            error: Some(format!("连接 {host}:{port} TLS 握手超时")),
+        },
+    }
+}
+
+fn inspect_tls_cert_sync(host: &str, port: u16) -> TlsCertInfo {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+
+    let empty_err = |msg: String| TlsCertInfo {
+        ok: false,
+        host: host.to_string(),
+        port,
+        protocol: String::new(),
+        cipher: String::new(),
+        subject: String::new(),
+        issuer: String::new(),
+        valid_from: String::new(),
+        valid_to: String::new(),
+        days_remaining: None,
+        sans: Vec::new(),
+        error: Some(msg),
+    };
+
+    let addr = format!("{host}:{port}");
+    let mut child = match Command::new("openssl")
+        .args(["s_client", "-servername", host, "-connect", &addr])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+    {
+        Ok(c) => c,
+        Err(e) => return empty_err(format!("本机未找到 openssl 工具: {e}")),
+    };
+
+    if let Some(mut stdin) = child.stdin.take() {
+        let _ = stdin.write_all(b"Q\n");
+    }
+
+    let output = match child.wait_with_output() {
+        Ok(o) => o,
+        Err(e) => return empty_err(format!("等待 TLS 握手结果失败: {e}")),
+    };
+
+    let stdout = String::from_utf8_lossy(&output.stdout).to_string();
+    let mut protocol = String::new();
+    let mut cipher = String::new();
+
+    for line in stdout.lines() {
+        let trimmed = line.trim();
+        if protocol.is_empty() && trimmed.starts_with("Protocol") {
+            if let Some((_, v)) = trimmed.split_once(':') {
+                protocol = v.trim().to_string();
+            }
+        } else if cipher.is_empty() && trimmed.starts_with("Cipher") {
+            if let Some((_, v)) = trimmed.split_once(':') {
+                let c = v.trim();
+                if c != "0000" && !c.is_empty() {
+                    cipher = c.to_string();
+                }
+            }
+        }
+    }
+
+    let begin_marker = "-----BEGIN CERTIFICATE-----";
+    let end_marker = "-----END CERTIFICATE-----";
+    let Some(start) = stdout.find(begin_marker) else {
+        return empty_err(format!("未能从 {host}:{port} 获取到 SSL 证书"));
+    };
+    let Some(end_rel) = stdout[start..].find(end_marker) else {
+        return empty_err("SSL 证书格式不完整".to_string());
+    };
+    let pem = &stdout[start..start + end_rel + end_marker.len()];
+
+    let mut x509_child = match Command::new("openssl")
+        .args(["x509", "-noout", "-text"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+    {
+        Ok(c) => c,
+        Err(e) => return empty_err(format!("解析 X509 证书失败: {e}")),
+    };
+
+    if let Some(mut stdin) = x509_child.stdin.take() {
+        let _ = stdin.write_all(pem.as_bytes());
+    }
+    let x509_out = match x509_child.wait_with_output() {
+        Ok(o) => o,
+        Err(e) => return empty_err(format!("读取 X509 解析结果失败: {e}")),
+    };
+
+    let text = String::from_utf8_lossy(&x509_out.stdout);
+    let mut subject = String::new();
+    let mut issuer = String::new();
+    let mut valid_from = String::new();
+    let mut valid_to = String::new();
+    let mut sans = Vec::new();
+    let mut expect_san_line = false;
+
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if expect_san_line {
+            expect_san_line = false;
+            for entry in trimmed.split(',') {
+                let item = entry.trim();
+                if let Some(dns) = item.strip_prefix("DNS:") {
+                    sans.push(dns.trim().to_string());
+                } else if let Some(ip) = item.strip_prefix("IP Address:") {
+                    sans.push(ip.trim().to_string());
+                }
+            }
+            continue;
+        }
+        if subject.is_empty() && trimmed.starts_with("Subject:") {
+            subject = trimmed.trim_start_matches("Subject:").trim().to_string();
+        } else if issuer.is_empty() && trimmed.starts_with("Issuer:") {
+            issuer = trimmed.trim_start_matches("Issuer:").trim().to_string();
+        } else if valid_from.is_empty() && trimmed.starts_with("Not Before:") {
+            valid_from = trimmed.trim_start_matches("Not Before:").trim().to_string();
+        } else if valid_to.is_empty() && trimmed.starts_with("Not After :") {
+            valid_to = trimmed.trim_start_matches("Not After :").trim().to_string();
+        } else if valid_to.is_empty() && trimmed.starts_with("Not After:") {
+            valid_to = trimmed.trim_start_matches("Not After:").trim().to_string();
+        } else if trimmed.starts_with("X509v3 Subject Alternative Name:") {
+            expect_san_line = true;
+        }
+    }
+
+    let days_remaining = parse_openssl_days_remaining(&valid_to);
+
+    TlsCertInfo {
+        ok: !subject.is_empty() || !issuer.is_empty(),
+        host: host.to_string(),
+        port,
+        protocol,
+        cipher,
+        subject,
+        issuer,
+        valid_from,
+        valid_to,
+        days_remaining,
+        sans,
+        error: None,
+    }
+}
+
+/// DNS 解析 + SSL/TLS 证书联合体检
+pub async fn inspect_dns_tls(raw_domain: &str) -> Result<DnsTlsReport, String> {
+    let (host, port) = normalize_host_and_port(raw_domain)?;
+    let started = Instant::now();
+
+    let ((dns_source, records), tls) =
+        tokio::join!(query_all_dns(&host), inspect_tls_cert(&host, port));
+
+    Ok(DnsTlsReport {
+        host,
+        port,
+        dns_source,
+        records,
+        tls,
+        latency_ms: started.elapsed().as_millis(),
+    })
 }

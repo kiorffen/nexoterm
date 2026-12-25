@@ -12,9 +12,18 @@ import { useWorkspaceStore } from "../../store/useWorkspaceStore";
 import type { ToolCategory, ToolTabId } from "../../types/terminal";
 import { Base64Tool } from "./Base64Tool";
 import { BinTool } from "./BinTool";
+import { CidrTool } from "./CidrTool";
+import { CronTool } from "./CronTool";
+import { CryptoTool } from "./CryptoTool";
+import { DiffTool } from "./DiffTool";
+import { DnsTlsTool } from "./DnsTlsTool";
 import { FxTool } from "./FxTool";
 import { IpPurityTool } from "./IpPurityTool";
 import { JsonTool } from "./JsonTool";
+import { JwtTool } from "./JwtTool";
+import { LoanTool } from "./LoanTool";
+import { PortsTool } from "./PortsTool";
+import { RegexTool } from "./RegexTool";
 import { TaxTool } from "./TaxTool";
 import { TimestampTool } from "./TimestampTool";
 import { UrlTool } from "./UrlTool";
@@ -284,7 +293,7 @@ export function ToolsDrawer() {
                     setActiveTab(filteredTools[0].id);
                   }
                 }}
-                placeholder={`搜索全部 ${TOOL_REGISTRY.length} 个工具（如 whois / 个税 / 汇率 / 时钟 / 免签 / json）...`}
+                placeholder={`搜索全部 ${TOOL_REGISTRY.length} 个工具（如 端口 / dns / jwt / diff / cron / 汇率 / 个税 / 免签）...`}
                 className="w-full bg-transparent text-xs outline-none placeholder:opacity-45"
               />
               {searchQuery && (
@@ -412,6 +421,15 @@ export function ToolsDrawer() {
             {activeTab === "fx" && <FxTool theme={theme} />}
             {activeTab === "clock" && <WorldClockTool theme={theme} />}
             {activeTab === "visa" && <VisaTool theme={theme} />}
+            {activeTab === "ports" && <PortsTool theme={theme} />}
+            {activeTab === "dns" && <DnsTlsTool theme={theme} />}
+            {activeTab === "jwt" && <JwtTool theme={theme} />}
+            {activeTab === "diff" && <DiffTool theme={theme} />}
+            {activeTab === "cron" && <CronTool theme={theme} />}
+            {activeTab === "crypto" && <CryptoTool theme={theme} />}
+            {activeTab === "regex" && <RegexTool theme={theme} />}
+            {activeTab === "loan" && <LoanTool theme={theme} />}
+            {activeTab === "cidr" && <CidrTool theme={theme} />}
           </>
         )}
       </div>

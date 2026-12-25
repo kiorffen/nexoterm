@@ -4,10 +4,12 @@ import type {
   BinLookupResult,
   CreateSessionConfig,
   DirectoryListing,
+  DnsTlsReport,
   ExchangeRatesResult,
   ExitIpProbe,
   FilePreviewResult,
   IpPurityReport,
+  ListeningPortItem,
   QuickLocation,
   SessionEvent,
   SessionInfo,
@@ -163,6 +165,27 @@ export const sessionBridge = {
       base,
       forceRefresh,
     });
+  },
+
+  async listListeningPorts(): Promise<ListeningPortItem[]> {
+    if (!isTauriRuntime()) {
+      throw new Error("请在 NexoTerm 桌面端中使用端口占用管理");
+    }
+    return invoke<ListeningPortItem[]>("list_listening_ports");
+  },
+
+  async killLocalProcess(pid: number, force = false): Promise<string> {
+    if (!isTauriRuntime()) {
+      throw new Error("请在 NexoTerm 桌面端中终止本机进程");
+    }
+    return invoke<string>("kill_local_process", { pid, force });
+  },
+
+  async inspectDnsTls(domain: string): Promise<DnsTlsReport> {
+    if (!isTauriRuntime()) {
+      throw new Error("请在 NexoTerm 桌面端中使用 DNS 与 SSL 证书体检");
+    }
+    return invoke<DnsTlsReport>("inspect_dns_tls", { domain });
   },
 
   async getSessionCwd(sessionId: string): Promise<string | null> {

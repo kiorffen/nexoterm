@@ -7,7 +7,8 @@ use crate::session::{
 };
 use crate::settings::{self, AppSettings};
 use crate::tools::{
-    self, BinLookupResult, ExchangeRatesResult, ExitIpProbe, IpPurityReport, WhoisLookupResult,
+    self, BinLookupResult, DnsTlsReport, ExchangeRatesResult, ExitIpProbe, IpPurityReport,
+    ListeningPortItem, WhoisLookupResult,
 };
 
 #[derive(Debug, Clone, Serialize)]
@@ -99,6 +100,21 @@ pub async fn fetch_exchange_rates(
     force_refresh: Option<bool>,
 ) -> Result<ExchangeRatesResult, String> {
     tools::fetch_exchange_rates(base.as_deref(), force_refresh.unwrap_or(false)).await
+}
+
+#[tauri::command]
+pub async fn list_listening_ports() -> Result<Vec<ListeningPortItem>, String> {
+    tools::list_listening_ports().await
+}
+
+#[tauri::command]
+pub async fn kill_local_process(pid: u32, force: Option<bool>) -> Result<String, String> {
+    tools::kill_local_process(pid, force.unwrap_or(false)).await
+}
+
+#[tauri::command]
+pub async fn inspect_dns_tls(domain: String) -> Result<DnsTlsReport, String> {
+    tools::inspect_dns_tls(&domain).await
 }
 
 #[tauri::command]

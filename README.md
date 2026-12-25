@@ -18,8 +18,8 @@
 
 <p align="center">
   <a href="https://github.com/kiorffen/nexoterm/releases"><img src="https://img.shields.io/github/v/release/kiorffen/nexoterm?style=flat-square&color=38bdf8" alt="Release" /></a>
-  <img src="https://img.shields.io/badge/macOS%20DMG-2.24%20MiB-34d399?style=flat-square" alt="Bundle Size" />
-  <img src="https://img.shields.io/badge/Built--in%20Tools-11-fbbf24?style=flat-square" alt="11 Built-in Tools" />
+  <img src="https://img.shields.io/badge/macOS%20DMG-2.29%20MiB-34d399?style=flat-square" alt="Bundle Size" />
+  <img src="https://img.shields.io/badge/Built--in%20Tools-20-fbbf24?style=flat-square" alt="20 Built-in Tools" />
   <img src="https://img.shields.io/badge/Tauri%20v2-Rust-f97316?style=flat-square" alt="Tauri v2" />
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-a78bfa?style=flat-square" alt="MIT License" /></a>
 </p>
@@ -36,7 +36,7 @@ Most modern web-tech terminals (like Electron-based emulators) ship an entire Ch
 
 | Metric | **NexoTerm (Tauri v2 + Rust)** | Typical Electron Terminals (Tabby / Hyper) |
 | :--- | :--- | :--- |
-| **macOS DMG Installer** | **~2.24 MiB** (`.app` ~4.1 MiB) | ~130 – 200+ MiB |
+| **macOS DMG Installer** | **~2.29 MiB** (`.app` ~4.2 MiB) | ~130 – 200+ MiB |
 | **Idle Memory (RAM)** | **~40 – 80 MiB** | ~200 – 450+ MiB |
 | **Cold Startup** | **Sub-second (instant)** | ~1.5 – 4 s |
 | **PTY Engine** | Native Rust `portable-pty` + binary IPC `Channel` | Node.js `node-pty` (C++ native addon) |
@@ -53,24 +53,33 @@ Toggle a sleek resizable left sidebar that coexists cleanly alongside the termin
 - **Instant Preview & Toolbox Handoff**: Preview code, configs, logs, and images (PNG/JPG/WebP/SVG) inline; send any `.json` file straight into the right-hand **JSON Serialization Analyzer** in one click, or insert safely-quoted paths (`↵`) into your shell cursor.
 - **Safe File Operations**: Create folders, rename inline, reveal in Finder/Explorer, open with default app, and safely move items to the OS Trash with confirmation.
 
-### 2. Built-in 11-in-1 Toolbox & Customizable Launcher (`⌘J` / `Ctrl+J`)
-Slide open a resizable side drawer right next to your active terminal (plus one-click wide-screen mode `⤢`). Powered by a unified **`ToolRegistry`** architecture featuring a **`⊞ All (11)` Launcher** (fuzzy search + category pills + 2-column matte grid) and **★ Pinned Top Bar** (pin up to 5 favorite tools, synced with `⌘K` Command Palette):
-- **Network**:
-  - **IP Purity & Multi-Exit Diagnostics**: Parallel exit-route probing, **0–100 Purity Ring Score**, residential vs. IDC detection, ASN/ISP/geo breakdown, and a 6-point risk matrix.
-  - **Domain WHOIS Lookup**: Rust dual-track engine — **RDAP (HTTPS) primary + native TCP port 43 WHOIS fallback** (`.com`, `.cn`, `.io`, `.ai`, etc.), auto-extracts root domains from pasted URLs, shows expiry countdown, DNSSEC, NS records, and raw payload.
-- **Encoding & Serialization**:
-  - **JSON Serialization Analyzer**: Auto-unescape for double-serialized log strings (`\"...\"`), pretty-print (2/4 spaces), minify, escape, key sorting, and an **interactive collapsible Tree View with one-click JSONPath copy**.
-  - **URL Encode / Decode**: Dual `encodeURIComponent` / `encodeURI` modes, instant swap, and an auto-parsed **Query Parameters key-value table**.
-  - **Base64 Encode / Decode**: Full UTF-8 support, URL-Safe toggle, instant swap, and **inline image preview** for `data:image/...` Data URIs.
-- **Developer**:
-  - **Unix Timestamp Converter**: Live ticking clock (pause/copy), auto-detection of 10/13/16-digit precision, multi-timezone breakdown, relative time, and reverse date-to-timestamp parsing.
-- **Finance**:
-  - **China Income Tax Calculator**: 1–12 month cumulative withholding breakdown (highlighting bracket-jump months), quick special-deduction toggles, and **Year-End Bonus separate vs. combined tax comparison**.
-  - **Major Currency Exchange Rates**: Dual-source Rust mid-market rates (`open.er-api.com` + ECB `frankfurter.app`, 30-min cache + offline fallback) with real-time synchronized conversion across **12 major currencies** (CNY, USD, HKD, EUR, GBP, JPY, SGD, AUD, CAD, KRW, CHF, THB).
-  - **BIN Prefix Lookup**: Offline + Rust HTTP (`binlist.net`) lookup for public 6–8 digit card prefixes (scheme, issuer, card type, country). Never stores full card numbers.
-- **Life & Travel**:
-  - **World Clock (5 Custom Cities)**: Defaults to **Shanghai, Singapore, Los Angeles, Washington D.C., and London** with automatic DST detection, day/work-hour indicators, Beijing offset, customizable 50+ city picker (persisted), and a **cross-timezone comparison scrubber**.
-  - **China Visa-Free Directory**: Dual-view reference covering **Chinese Passport Outbound** (60+ mutual visa-free, unilateral visa-free, VOA & eVisa destinations by continent) and **Inbound to China** (50-country 30-day unilateral visa-free & 57-country 240-hour transit visa-free lists).
+### 2. Built-in 20-in-1 Toolbox & Customizable Launcher (`⌘J` / `Ctrl+J`)
+Slide open a resizable side drawer right next to your active terminal (plus one-click wide-screen mode `⤢`). Powered by a unified **`ToolRegistry`** architecture featuring a **`⊞ All (20)` Launcher** (fuzzy search + 5 category pills + 2-column matte grid) and **★ Pinned Top Bar** (pin up to 5 favorite tools, synced with `⌘K` Command Palette):
+- **Network (5 Tools)**:
+  - **Local Port & Process Inspector**: Native Rust enumeration of listening TCP ports, PIDs, bind addresses & full command lines — filter dev ports, inspect in terminal (`lsof`), and safely terminate processes (`SIGTERM` / `SIGKILL` with inline confirmation).
+  - **DNS & SSL/TLS Inspector**: Dual-source DoH (`AliDNS` + `Cloudflare`) for `A / AAAA / CNAME / MX / TXT / NS` records paired with live TLS handshake inspection (expiry countdown, issuer, protocol, cipher & SAN domains).
+  - **IP Purity & Multi-Exit Diagnostics**: Parallel exit-route probing, **0–100 Purity Ring Score**, residential vs. IDC detection, ASN/ISP/geo breakdown & 6-point risk matrix.
+  - **Domain WHOIS Lookup**: Rust dual-track **RDAP (HTTPS) + native TCP port 43 WHOIS fallback**, root-domain extraction from URLs, expiry countdown, DNSSEC & NS records.
+  - **CIDR Subnet Calculator**: IPv4 range, broadcast, netmask/wildcard, binary bit view, usable host count & instant IP-in-CIDR membership check.
+- **Encoding & Serialization (4 Tools)**:
+  - **JSON Serialization Analyzer**: Auto-unescape double-serialized log strings (`\"...\"`), format/minify/sort keys & collapsible Tree View with one-click JSONPath copy.
+  - **JWT Inspector & Verifier**: 100% local Header/Payload decoding, live `exp` expiration countdown & Web Crypto `HS256 / HS384 / HS512` signature verification.
+  - **URL Encode / Decode**: Dual `encodeURIComponent` / `encodeURI` modes, swap & auto-parsed Query Parameters key-value table.
+  - **Base64 Encode / Decode**: Full UTF-8 support, URL-Safe toggle, swap & inline preview for `data:image/...` Data URIs.
+- **Developer (5 Tools)**:
+  - **Text / JSON Smart Diff**: Line-level LCS diff with **one-click JSON key-sorted normalization**, ignore-whitespace & changes-only filter.
+  - **Cron Expression Studio**: Standard 5-field & 6-field (seconds) human-readable translation, presets & next 10 run timestamps (Local / UTC).
+  - **Hash / Password & UUID Kit**: Local `MD5 / SHA-1 / SHA-256 / SHA-384 / SHA-512 / HMAC-SHA256`, CSPRNG strong password generator, **UUID v4 & UUID v7** and 256-bit hex secrets.
+  - **Regex Lab**: Real-time match highlighting, capture-group table, `g/i/m/s` flags & built-in common pattern templates.
+  - **Unix Timestamp Converter**: Live ticking clock, auto-detection of 10/13/16-digit precision, multi-timezone breakdown & reverse date parsing.
+- **Finance (4 Tools)**:
+  - **China Income Tax Calculator**: 1–12 month cumulative withholding breakdown (highlighting bracket-jump months), quick special-deduction toggles & Year-End Bonus tax comparison.
+  - **Loan & Compound Calculator**: Equal-payment vs. equal-principal mortgage comparison, **early repayment interest-savings simulator**, plus compound DCA growth tracker.
+  - **Major Currency Exchange Rates**: Dual-source Rust mid-market rates (`open.er-api.com` + ECB `frankfurter.app`, 30-min cache + offline fallback) across **12 major currencies**.
+  - **BIN Prefix Lookup**: Offline + Rust HTTP (`binlist.net`) lookup for public 6–8 digit card prefixes. Never stores full card numbers.
+- **Life & Travel (2 Tools)**:
+  - **World Clock (5 Custom Cities)**: Defaults to **Shanghai, Singapore, Los Angeles, Washington D.C. & London** with automatic DST detection, 50+ persisted city picker & cross-timezone comparison scrubber (`-12h ~ +12h`).
+  - **China Visa-Free Directory**: Dual-view reference covering **Chinese Passport Outbound** (62 mutual/unilateral/VOA/eVisa destinations) and **Inbound to China** (50-country 30-day unilateral + 57-country 240h transit visa-free).
 
 ### 3. Lossless Recursive Split-Pane Engine
 - Split horizontally (`⌘⇧D`) or vertically (`⌘D`) to arbitrary depth and drag dividers smoothly.
@@ -137,7 +146,7 @@ Slide open a resizable side drawer right next to your active terminal (plus one-
 nexoterm/
 ├── src/                      # React 19 + TypeScript + Tailwind v4 Frontend
 │   ├── components/           # TitleBar / FileExplorer / SplitPaneContainer / TerminalPane / CommandPalette / SettingsModal
-│   │   └── tools/            # ToolsDrawer + ToolRegistry + 11 built-in tools (JSON/IP/WHOIS/BIN/Timestamp/URL/Base64/Tax/FX/Clock/Visa)
+│   │   └── tools/            # ToolsDrawer + ToolRegistry + 20 built-in tools (Network / Encoding / Dev / Finance / Life)
 │   ├── core/                 # Tauri IPC bridge (sessionBridge)
 │   ├── data/                 # Structured offline datasets (visa directory, etc.)
 │   ├── store/                # Zustand workspace store & split-tree layout state
@@ -146,7 +155,7 @@ nexoterm/
 ├── src-tauri/                # Rust (Tauri v2) Native Backend
 │   ├── src/session/          # ActiveSession trait + cross-platform LocalPtySession (portable-pty + live CWD)
 │   ├── src/fs_manager.rs     # Native local filesystem explorer, safe OS trash & file preview
-│   ├── src/tools.rs          # Native async services (BIN, IP purity, RDAP/TCP43 WHOIS, dual-source FX rates)
+│   ├── src/tools.rs          # Native async services (Ports/Kill, DoH+TLS Cert, WHOIS, IP Purity, BIN, FX Rates)
 │   ├── src/settings.rs       # Cross-platform JSON settings, pinned tools/dirs, custom themes & world clocks
 │   └── src/commands.rs       # Tauri invoke command surface
 └── assets/                   # macOS Squircle app icon sources
@@ -181,7 +190,7 @@ npm run tauri:build
 - [x] Cross-platform local PTY engine (`portable-pty` + Tauri v2 binary `Channel`)
 - [x] Lossless recursive split panes, multi-tabs & native macOS titlebar
 - [x] 11 classic themes + Visual Theme Studio (JSON import/export) + Block cursor
-- [x] Built-in 11-in-1 Toolbox (`⌘J`) with `⊞ All` Launcher, ★ Pinned Bar & `ToolRegistry`: JSON, IP Purity, WHOIS, BIN, Unix Timestamp, URL, Base64, China Income Tax, Currency FX, 5-City World Clock & China Visa-Free Directory
+- [x] Built-in 20-in-1 Toolbox (`⌘J`) with `⊞ All (20)` Launcher, ★ Pinned Bar & `ToolRegistry`: Ports, DNS/SSL, IP Purity, WHOIS, CIDR, JSON, JWT, URL, Base64, Diff, Cron, Crypto/UUID, Regex, Timestamp, Tax, Loan/Compound, Currency FX, BIN, 5-City World Clock & China Visa-Free Directory
 - [x] Built-in File Explorer (`⌘E`): two-way terminal CWD sync, bookmarks, preview & OS trash
 - [ ] SSH profile manager (keys, `~/.ssh/config`, JumpHost) & SFTP remote file browser
 - [ ] Command snippets & plugin extension API

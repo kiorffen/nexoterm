@@ -124,7 +124,16 @@ export type ToolTabId =
   | "tax"
   | "fx"
   | "clock"
-  | "visa";
+  | "visa"
+  | "ports"
+  | "dns"
+  | "jwt"
+  | "diff"
+  | "cron"
+  | "crypto"
+  | "regex"
+  | "loan"
+  | "cidr";
 
 export type ToolCategory = "网络" | "编解码" | "金融" | "开发" | "生活/出行";
 
@@ -134,6 +143,47 @@ export interface ExchangeRatesResult {
   updatedAt: string;
   source: string;
   cached: boolean;
+}
+
+export interface ListeningPortItem {
+  port: number;
+  protocol: string;
+  bindAddress: string;
+  pid: number;
+  processName: string;
+  user: string;
+  command: string;
+}
+
+export interface DnsRecordItem {
+  recordType: string;
+  name: string;
+  value: string;
+  ttl: number;
+}
+
+export interface TlsCertInfo {
+  ok: boolean;
+  host: string;
+  port: number;
+  protocol: string;
+  cipher: string;
+  subject: string;
+  issuer: string;
+  validFrom: string;
+  validTo: string;
+  daysRemaining: number | null;
+  sans: string[];
+  error: string | null;
+}
+
+export interface DnsTlsReport {
+  host: string;
+  port: number;
+  dnsSource: string;
+  records: DnsRecordItem[];
+  tls: TlsCertInfo;
+  latencyMs: number;
 }
 
 export interface WhoisLookupResult {
