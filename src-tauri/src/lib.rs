@@ -22,6 +22,8 @@ pub fn run() {
             commands::lookup_bin,
             commands::probe_exit_ips,
             commands::inspect_ip_purity,
+            commands::lookup_whois,
+            commands::fetch_exchange_rates,
             commands::get_quick_locations,
             commands::list_directory,
             commands::read_file_preview,

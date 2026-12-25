@@ -6,7 +6,9 @@ use crate::session::{
     local::detect_default_shell, CreateSessionConfig, SessionEvent, SessionInfo, SessionManager,
 };
 use crate::settings::{self, AppSettings};
-use crate::tools::{self, BinLookupResult, ExitIpProbe, IpPurityReport};
+use crate::tools::{
+    self, BinLookupResult, ExchangeRatesResult, ExitIpProbe, IpPurityReport, WhoisLookupResult,
+};
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -84,6 +86,19 @@ pub async fn probe_exit_ips() -> Vec<ExitIpProbe> {
 #[tauri::command]
 pub async fn inspect_ip_purity(ip: Option<String>) -> Result<IpPurityReport, String> {
     tools::inspect_ip_purity(ip.as_deref()).await
+}
+
+#[tauri::command]
+pub async fn lookup_whois(domain: String) -> Result<WhoisLookupResult, String> {
+    tools::lookup_whois(&domain).await
+}
+
+#[tauri::command]
+pub async fn fetch_exchange_rates(
+    base: Option<String>,
+    force_refresh: Option<bool>,
+) -> Result<ExchangeRatesResult, String> {
+    tools::fetch_exchange_rates(base.as_deref(), force_refresh.unwrap_or(false)).await
 }
 
 #[tauri::command]

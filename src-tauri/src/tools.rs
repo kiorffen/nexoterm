@@ -6,6 +6,8 @@ use std::time::{Duration, Instant};
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpStream;
 
 /// BIN 查询结果（仅处理前 6–8 位公开号段前缀，不接收或保存完整卡号）
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -83,9 +85,39 @@ pub struct IpPurityReport {
     pub cached: bool,
 }
 
+/// 域名 WHOIS / RDAP 查询结果
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WhoisLookupResult {
+    pub domain: String,
+    pub registrar: String,
+    pub created_at: String,
+    pub updated_at: String,
+    pub expires_at: String,
+    pub statuses: Vec<String>,
+    pub nameservers: Vec<String>,
+    pub dnssec: String,
+    pub protocol: String,
+    pub raw_text: String,
+    pub cached: bool,
+}
+
+/// 主要货币汇率查询结果（市场中间价）
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExchangeRatesResult {
+    pub base: String,
+    pub rates: HashMap<String, f64>,
+    pub updated_at: String,
+    pub source: String,
+    pub cached: bool,
+}
+
 static HTTP_CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
 static BIN_CACHE: OnceLock<Mutex<HashMap<String, BinLookupResult>>> = OnceLock::new();
 static IP_CACHE: OnceLock<Mutex<HashMap<String, (Instant, IpPurityReport)>>> = OnceLock::new();
+static WHOIS_CACHE: OnceLock<Mutex<HashMap<String, (Instant, WhoisLookupResult)>>> = OnceLock::new();
+static FX_CACHE: OnceLock<Mutex<HashMap<String, (Instant, ExchangeRatesResult)>>> = OnceLock::new();
 
 fn http_client() -> &'static reqwest::Client {
     HTTP_CLIENT.get_or_init(|| {
@@ -699,4 +731,505 @@ pub async fn inspect_ip_purity(raw_ip: Option<&str>) -> Result<IpPurityReport, S
 
     ip_cache().lock().insert(target, (Instant::now(), report.clone()));
     Ok(report)
+}
+
+fn whois_cache() -> &'static Mutex<HashMap<String, (Instant, WhoisLookupResult)>> {
+    WHOIS_CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+/// 从任意 URL 或子域名中清洗提取可查询根域名（兼容 .com.cn / .co.uk 等常见二级后缀）
+fn normalize_domain(raw: &str) -> Result<String, String> {
+    let mut s = raw.trim().to_lowercase();
+    if s.is_empty() {
+        return Err("请输入要查询的域名（例如 github.com）".to_string());
+    }
+    if let Some(idx) = s.find("://") {
+        s = s[idx + 3..].to_string();
+    }
+    if let Some(idx) = s.find('/') {
+        s = s[..idx].to_string();
+    }
+    if let Some(idx) = s.find('?') {
+        s = s[..idx].to_string();
+    }
+    if let Some(idx) = s.find('#') {
+        s = s[..idx].to_string();
+    }
+    if let Some(idx) = s.find(':') {
+        s = s[..idx].to_string();
+    }
+    s = s.trim_matches('.').to_string();
+    if let Some(stripped) = s.strip_prefix("www.") {
+        s = stripped.to_string();
+    }
+
+    let labels: Vec<&str> = s.split('.').filter(|p| !p.is_empty()).collect();
+    if labels.len() < 2 {
+        return Err("域名格式无效，请输入类似 example.com 的有效域名".to_string());
+    }
+    if !labels.iter().all(|l| {
+        l.chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-')
+            && !l.starts_with('-')
+            && !l.ends_with('-')
+    }) {
+        return Err("域名包含不支持的字符".to_string());
+    }
+
+    let last2 = format!("{}.{}", labels[labels.len() - 2], labels[labels.len() - 1]);
+    let multi_part_tlds = [
+        "com.cn", "net.cn", "org.cn", "gov.cn", "edu.cn", "co.uk", "org.uk", "ac.uk",
+        "co.jp", "ne.jp", "or.jp", "com.hk", "com.tw", "com.au", "com.sg", "com.br",
+    ];
+    let domain = if labels.len() >= 3 && multi_part_tlds.contains(&last2.as_str()) {
+        format!(
+            "{}.{}.{}",
+            labels[labels.len() - 3],
+            labels[labels.len() - 2],
+            labels[labels.len() - 1]
+        )
+    } else {
+        last2
+    };
+
+    Ok(domain)
+}
+
+/// 从 RDAP 实体列表中递归提取注册商名称
+fn extract_rdap_registrar(json: &Value) -> String {
+    let Some(entities) = json.get("entities").and_then(Value::as_array) else {
+        return String::new();
+    };
+    for ent in entities {
+        let is_registrar = ent
+            .get("roles")
+            .and_then(Value::as_array)
+            .map(|roles| roles.iter().any(|r| r.as_str() == Some("registrar")))
+            .unwrap_or(false);
+        if !is_registrar {
+            continue;
+        }
+        // 解析 jCard vcardArray 里的 fn 字段
+        if let Some(vcard) = ent.get("vcardArray").and_then(Value::as_array) {
+            if let Some(props) = vcard.get(1).and_then(Value::as_array) {
+                for prop in props {
+                    if let Some(arr) = prop.as_array() {
+                        if arr.first().and_then(Value::as_str) == Some("fn") {
+                            if let Some(name) = arr.get(3).and_then(Value::as_str) {
+                                if !name.trim().is_empty() {
+                                    return name.trim().to_string();
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if let Some(handle) = ent.get("handle").and_then(Value::as_str) {
+            if !handle.trim().is_empty() {
+                return handle.trim().to_string();
+            }
+        }
+    }
+    String::new()
+}
+
+async fn query_rdap(domain: &str) -> Result<WhoisLookupResult, String> {
+    let url = format!("https://rdap.org/domain/{domain}");
+    let resp = http_client()
+        .get(&url)
+        .header("Accept", "application/rdap+json, application/json")
+        .timeout(Duration::from_secs(7))
+        .send()
+        .await
+        .map_err(|e| format!("RDAP 请求失败: {e}"))?;
+
+    if !resp.status().is_success() {
+        return Err(format!("RDAP 返回状态码 {}", resp.status()));
+    }
+
+    let json: Value = resp
+        .json()
+        .await
+        .map_err(|e| format!("RDAP JSON 解析失败: {e}"))?;
+
+    let mut created_at = String::new();
+    let mut updated_at = String::new();
+    let mut expires_at = String::new();
+
+    if let Some(events) = json.get("events").and_then(Value::as_array) {
+        for ev in events {
+            let action = ev.get("eventAction").and_then(Value::as_str).unwrap_or("");
+            let date = ev
+                .get("eventDate")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string();
+            match action {
+                "registration" => created_at = date,
+                "last changed" | "last update of RDAP database" if updated_at.is_empty() => {
+                    updated_at = date
+                }
+                "expiration" => expires_at = date,
+                _ => {}
+            }
+        }
+    }
+
+    let statuses: Vec<String> = json
+        .get("status")
+        .and_then(Value::as_array)
+        .map(|arr| {
+            arr.iter()
+                .filter_map(Value::as_str)
+                .map(String::from)
+                .collect()
+        })
+        .unwrap_or_default();
+
+    let nameservers: Vec<String> = json
+        .get("nameservers")
+        .and_then(Value::as_array)
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|ns| ns.get("ldhName").and_then(Value::as_str))
+                .map(|s| s.to_lowercase())
+                .collect()
+        })
+        .unwrap_or_default();
+
+    let dnssec = match json.pointer("/secureDNS/delegationSigned").and_then(Value::as_bool) {
+        Some(true) => "已启用 (Signed)".to_string(),
+        Some(false) => "未启用 (Unsigned)".to_string(),
+        None => "未知".to_string(),
+    };
+
+    let raw_text = serde_json::to_string_pretty(&json).unwrap_or_default();
+
+    Ok(WhoisLookupResult {
+        domain: json
+            .get("ldhName")
+            .and_then(Value::as_str)
+            .map(|s| s.to_lowercase())
+            .unwrap_or_else(|| domain.to_string()),
+        registrar: extract_rdap_registrar(&json),
+        created_at,
+        updated_at,
+        expires_at,
+        statuses,
+        nameservers,
+        dnssec,
+        protocol: "RDAP (HTTPS)".to_string(),
+        raw_text,
+        cached: false,
+    })
+}
+
+async fn raw_tcp_whois(server: &str, query: &str) -> Result<String, String> {
+    let addr = format!("{server}:43");
+    let mut stream = tokio::time::timeout(Duration::from_secs(5), TcpStream::connect(&addr))
+        .await
+        .map_err(|_| format!("连接 {server}:43 超时"))?
+        .map_err(|e| format!("连接 {server}:43 失败: {e}"))?;
+
+    let payload = format!("{query}\r\n");
+    tokio::time::timeout(Duration::from_secs(4), stream.write_all(payload.as_bytes()))
+        .await
+        .map_err(|_| "发送 WHOIS 查询超时".to_string())?
+        .map_err(|e| format!("发送 WHOIS 查询失败: {e}"))?;
+
+    let mut buf = Vec::with_capacity(8192);
+    tokio::time::timeout(Duration::from_secs(6), stream.read_to_end(&mut buf))
+        .await
+        .map_err(|_| "读取 WHOIS 响应超时".to_string())?
+        .map_err(|e| format!("读取 WHOIS 响应失败: {e}"))?;
+
+    Ok(String::from_utf8_lossy(&buf).to_string())
+}
+
+fn known_whois_server(tld: &str) -> Option<&'static str> {
+    match tld {
+        "com" | "net" => Some("whois.verisign-grs.com"),
+        "org" => Some("whois.pir.org"),
+        "cn" => Some("whois.cnnic.cn"),
+        "io" => Some("whois.nic.io"),
+        "ai" => Some("whois.nic.ai"),
+        "dev" | "app" => Some("whois.nic.google"),
+        "me" => Some("whois.nic.me"),
+        "hk" => Some("whois.hkirc.hk"),
+        "co" => Some("whois.registry.co"),
+        "xyz" => Some("whois.nic.xyz"),
+        "top" => Some("whois.nic.top"),
+        _ => None,
+    }
+}
+
+async fn query_tcp_whois(domain: &str) -> Result<WhoisLookupResult, String> {
+    let tld = domain.rsplit('.').next().unwrap_or("");
+    let server = if let Some(s) = known_whois_server(tld) {
+        s.to_string()
+    } else {
+        let iana_resp = raw_tcp_whois("whois.iana.org", domain).await?;
+        iana_resp
+            .lines()
+            .find_map(|line| {
+                let lower = line.to_lowercase();
+                if lower.starts_with("refer:") || lower.starts_with("whois:") {
+                    let val = line.split_once(':')?.1.trim();
+                    if !val.is_empty() {
+                        return Some(val.to_string());
+                    }
+                }
+                None
+            })
+            .ok_or_else(|| format!("未找到 .{tld} 后缀对应的 WHOIS 服务器"))?
+    };
+
+    let raw_text = raw_tcp_whois(&server, domain).await?;
+    let mut registrar = String::new();
+    let mut created_at = String::new();
+    let mut updated_at = String::new();
+    let mut expires_at = String::new();
+    let mut dnssec = String::new();
+    let mut statuses = Vec::new();
+    let mut nameservers = Vec::new();
+
+    for line in raw_text.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('%') || trimmed.starts_with('#') {
+            continue;
+        }
+        let Some((k, v)) = trimmed.split_once(':') else {
+            continue;
+        };
+        let key = k.trim().to_lowercase();
+        let val = v.trim();
+        if val.is_empty() {
+            continue;
+        }
+
+        if registrar.is_empty()
+            && matches!(key.as_str(), "registrar" | "sponsoring registrar")
+        {
+            registrar = val.to_string();
+        } else if created_at.is_empty()
+            && matches!(
+                key.as_str(),
+                "creation date" | "registration time" | "created" | "registered on"
+            )
+        {
+            created_at = val.to_string();
+        } else if updated_at.is_empty()
+            && matches!(
+                key.as_str(),
+                "updated date" | "last updated" | "changed" | "modified"
+            )
+        {
+            updated_at = val.to_string();
+        } else if expires_at.is_empty()
+            && matches!(
+                key.as_str(),
+                "registry expiry date"
+                    | "registrar registration expiration date"
+                    | "expiration time"
+                    | "expiry date"
+                    | "expires"
+                    | "paid-till"
+            )
+        {
+            expires_at = val.to_string();
+        } else if dnssec.is_empty() && key == "dnssec" {
+            dnssec = val.to_string();
+        } else if matches!(key.as_str(), "domain status" | "status") {
+            let status_code = val.split_whitespace().next().unwrap_or(val).to_string();
+            if !statuses.contains(&status_code) {
+                statuses.push(status_code);
+            }
+        } else if matches!(key.as_str(), "name server" | "nserver") {
+            let ns = val
+                .split_whitespace()
+                .next()
+                .unwrap_or(val)
+                .trim_end_matches('.')
+                .to_lowercase();
+            if !ns.is_empty() && !nameservers.contains(&ns) {
+                nameservers.push(ns);
+            }
+        }
+    }
+
+    Ok(WhoisLookupResult {
+        domain: domain.to_string(),
+        registrar,
+        created_at,
+        updated_at,
+        expires_at,
+        statuses,
+        nameservers,
+        dnssec: if dnssec.is_empty() {
+            "未知".to_string()
+        } else {
+            dnssec
+        },
+        protocol: format!("WHOIS TCP ({server})"),
+        raw_text,
+        cached: false,
+    })
+}
+
+/// 域名 WHOIS 查询：优先 RDAP (HTTPS)，失败或不支持时自动降级原生 TCP 43 端口 WHOIS
+pub async fn lookup_whois(raw_domain: &str) -> Result<WhoisLookupResult, String> {
+    let domain = normalize_domain(raw_domain)?;
+
+    if let Some((ts, cached)) = whois_cache().lock().get(&domain).cloned() {
+        if ts.elapsed() < Duration::from_secs(600) {
+            return Ok(WhoisLookupResult {
+                cached: true,
+                ..cached
+            });
+        }
+    }
+
+    let result = match query_rdap(&domain).await {
+        Ok(res) => res,
+        Err(rdap_err) => query_tcp_whois(&domain)
+            .await
+            .map_err(|tcp_err| format!("查询失败（{rdap_err}；TCP 兜底：{tcp_err}）"))?,
+    };
+
+    whois_cache()
+        .lock()
+        .insert(domain, (Instant::now(), result.clone()));
+    Ok(result)
+}
+
+fn fx_cache() -> &'static Mutex<HashMap<String, (Instant, ExchangeRatesResult)>> {
+    FX_CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+async fn fetch_fx_open_er(base: &str) -> Result<ExchangeRatesResult, String> {
+    let url = format!("https://open.er-api.com/v6/latest/{base}");
+    let resp = http_client()
+        .get(&url)
+        .timeout(Duration::from_secs(7))
+        .send()
+        .await
+        .map_err(|e| format!("open.er-api 请求失败: {e}"))?;
+    if !resp.status().is_success() {
+        return Err(format!("open.er-api 返回状态码 {}", resp.status()));
+    }
+    let json: Value = resp
+        .json()
+        .await
+        .map_err(|e| format!("open.er-api 解析失败: {e}"))?;
+    if json.get("result").and_then(Value::as_str) != Some("success") {
+        return Err("open.er-api 返回异常状态".to_string());
+    }
+    let Some(obj) = json.get("rates").and_then(Value::as_object) else {
+        return Err("open.er-api 缺少 rates 字段".to_string());
+    };
+    let mut rates = HashMap::with_capacity(obj.len());
+    for (k, v) in obj {
+        if let Some(num) = v.as_f64() {
+            rates.insert(k.to_uppercase(), num);
+        }
+    }
+    rates.insert(base.to_string(), 1.0);
+    let updated_at = json
+        .get("time_last_update_utc")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string();
+
+    Ok(ExchangeRatesResult {
+        base: base.to_string(),
+        rates,
+        updated_at,
+        source: "ExchangeRate-API (open.er-api)".to_string(),
+        cached: false,
+    })
+}
+
+async fn fetch_fx_frankfurter(base: &str) -> Result<ExchangeRatesResult, String> {
+    let url = format!("https://api.frankfurter.app/latest?from={base}");
+    let resp = http_client()
+        .get(&url)
+        .timeout(Duration::from_secs(7))
+        .send()
+        .await
+        .map_err(|e| format!("frankfurter 请求失败: {e}"))?;
+    if !resp.status().is_success() {
+        return Err(format!("frankfurter 返回状态码 {}", resp.status()));
+    }
+    let json: Value = resp
+        .json()
+        .await
+        .map_err(|e| format!("frankfurter 解析失败: {e}"))?;
+    let Some(obj) = json.get("rates").and_then(Value::as_object) else {
+        return Err("frankfurter 缺少 rates 字段".to_string());
+    };
+    let mut rates = HashMap::with_capacity(obj.len() + 1);
+    for (k, v) in obj {
+        if let Some(num) = v.as_f64() {
+            rates.insert(k.to_uppercase(), num);
+        }
+    }
+    rates.insert(base.to_string(), 1.0);
+    let updated_at = json
+        .get("date")
+        .and_then(Value::as_str)
+        .map(|d| format!("{d} (ECB)"))
+        .unwrap_or_default();
+
+    Ok(ExchangeRatesResult {
+        base: base.to_string(),
+        rates,
+        updated_at,
+        source: "European Central Bank (Frankfurter)".to_string(),
+        cached: false,
+    })
+}
+
+/// 获取主要货币汇率：优先 open.er-api.com，失败自动降级 Frankfurter (ECB)，带 30 分钟内存缓存
+pub async fn fetch_exchange_rates(
+    raw_base: Option<&str>,
+    force_refresh: bool,
+) -> Result<ExchangeRatesResult, String> {
+    let base = raw_base
+        .map(|s| s.trim().to_uppercase())
+        .filter(|s| s.len() == 3 && s.chars().all(|c| c.is_ascii_alphabetic()))
+        .unwrap_or_else(|| "USD".to_string());
+
+    if !force_refresh {
+        if let Some((ts, cached)) = fx_cache().lock().get(&base).cloned() {
+            if ts.elapsed() < Duration::from_secs(1800) {
+                return Ok(ExchangeRatesResult {
+                    cached: true,
+                    ..cached
+                });
+            }
+        }
+    }
+
+    let result = match fetch_fx_open_er(&base).await {
+        Ok(res) => res,
+        Err(primary_err) => match fetch_fx_frankfurter(&base).await {
+            Ok(res) => res,
+            Err(backup_err) => {
+                if let Some((_, stale)) = fx_cache().lock().get(&base).cloned() {
+                    return Ok(ExchangeRatesResult {
+                        cached: true,
+                        source: format!("{} (离线缓存)", stale.source),
+                        ..stale
+                    });
+                }
+                return Err(format!("实时汇率拉取失败（{primary_err}；备源：{backup_err}）"));
+            }
+        },
+    };
+
+    fx_cache()
+        .lock()
+        .insert(base, (Instant::now(), result.clone()));
+    Ok(result)
 }

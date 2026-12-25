@@ -135,6 +135,7 @@ interface WorkspaceState {
   commandPaletteOpen: boolean;
   settingsOpen: boolean;
   toolsOpen: boolean;
+  toolsLauncherOpen: boolean;
   activeToolTab: ToolTabId;
   fileExplorerOpen: boolean;
   pendingJsonPayload: string | null;
@@ -146,6 +147,9 @@ interface WorkspaceState {
   saveCustomTheme: (theme: TerminalTheme, applyNow?: boolean) => void;
   deleteCustomTheme: (themeId: string) => void;
   togglePinnedDir: (dir: string) => void;
+  togglePinnedTool: (toolId: ToolTabId) => void;
+  setWorldClockCities: (cities: string[]) => void;
+  updateWorldClockSlot: (index: number, tzId: string) => void;
 
   createTab: (initialCwd?: string) => void;
   getActiveSessionId: () => string | null;
@@ -166,6 +170,7 @@ interface WorkspaceState {
   setCommandPaletteOpen: (open: boolean) => void;
   setSettingsOpen: (open: boolean) => void;
   setToolsOpen: (open: boolean) => void;
+  setToolsLauncherOpen: (open: boolean) => void;
   toggleTools: () => void;
   openTool: (tab: ToolTabId) => void;
   setActiveToolTab: (tab: ToolTabId) => void;
@@ -191,7 +196,8 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   commandPaletteOpen: false,
   settingsOpen: false,
   toolsOpen: false,
-  activeToolTab: "bin",
+  toolsLauncherOpen: false,
+  activeToolTab: "json",
   fileExplorerOpen: false,
   pendingJsonPayload: null,
   searchTriggerCounter: 0,
@@ -249,6 +255,38 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       ? cur.pinnedDirs.filter((p) => p !== dir)
       : [...cur.pinnedDirs, dir];
     const next: AppSettings = { ...cur, pinnedDirs };
+    set({ settings: next });
+    void sessionBridge.saveSettings(next);
+  },
+
+  togglePinnedTool: (toolId) => {
+    const cur = get().settings;
+    const list = cur.pinnedTools ?? DEFAULT_SETTINGS.pinnedTools;
+    const exists = list.includes(toolId);
+    const pinnedTools = exists
+      ? list.filter((id) => id !== toolId)
+      : [...list, toolId].slice(0, 5);
+    const next: AppSettings = { ...cur, pinnedTools };
+    set({ settings: next });
+    void sessionBridge.saveSettings(next);
+  },
+
+  setWorldClockCities: (cities) => {
+    const cur = get().settings;
+    const next: AppSettings = { ...cur, worldClockCities: cities.slice(0, 5) };
+    set({ settings: next });
+    void sessionBridge.saveSettings(next);
+  },
+
+  updateWorldClockSlot: (index, tzId) => {
+    const cur = get().settings;
+    const base =
+      cur.worldClockCities?.length === 5
+        ? [...cur.worldClockCities]
+        : [...DEFAULT_SETTINGS.worldClockCities];
+    if (index < 0 || index >= 5) return;
+    base[index] = tzId;
+    const next: AppSettings = { ...cur, worldClockCities: base };
     set({ settings: next });
     void sessionBridge.saveSettings(next);
   },
@@ -421,15 +459,18 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   setCommandPaletteOpen: (open) => set({ commandPaletteOpen: open }),
   setSettingsOpen: (open) => set({ settingsOpen: open }),
   setToolsOpen: (open) => set({ toolsOpen: open }),
+  setToolsLauncherOpen: (open) => set({ toolsLauncherOpen: open }),
   toggleTools: () => set((state) => ({ toolsOpen: !state.toolsOpen })),
-  openTool: (tab) => set({ toolsOpen: true, activeToolTab: tab }),
-  setActiveToolTab: (tab) => set({ activeToolTab: tab }),
+  openTool: (tab) =>
+    set({ toolsOpen: true, toolsLauncherOpen: false, activeToolTab: tab }),
+  setActiveToolTab: (tab) => set({ activeToolTab: tab, toolsLauncherOpen: false }),
   setFileExplorerOpen: (open) => set({ fileExplorerOpen: open }),
   toggleFileExplorer: () =>
     set((state) => ({ fileExplorerOpen: !state.fileExplorerOpen })),
   sendJsonToToolbox: (content) =>
     set({
       toolsOpen: true,
+      toolsLauncherOpen: false,
       activeToolTab: "json",
       pendingJsonPayload: content,
     }),

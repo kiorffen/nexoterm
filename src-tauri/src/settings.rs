@@ -58,6 +58,23 @@ fn default_use_webgl() -> bool {
 fn default_opacity() -> f32 {
     1.0
 }
+fn default_pinned_tools() -> Vec<String> {
+    vec![
+        "json".to_string(),
+        "ip".to_string(),
+        "whois".to_string(),
+        "bin".to_string(),
+    ]
+}
+fn default_world_clock_cities() -> Vec<String> {
+    vec![
+        "Asia/Shanghai".to_string(),
+        "Asia/Singapore".to_string(),
+        "America/Los_Angeles".to_string(),
+        "America/New_York".to_string(),
+        "Europe/London".to_string(),
+    ]
+}
 
 /// 应用持久化配置结构（跨平台保存在系统应用配置目录，兼容历史版本配置字段）
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -87,6 +104,10 @@ pub struct AppSettings {
     pub custom_themes: Vec<CustomTheme>,
     #[serde(default)]
     pub pinned_dirs: Vec<String>,
+    #[serde(default = "default_pinned_tools")]
+    pub pinned_tools: Vec<String>,
+    #[serde(default = "default_world_clock_cities")]
+    pub world_clock_cities: Vec<String>,
 }
 
 impl Default for AppSettings {
@@ -104,6 +125,8 @@ impl Default for AppSettings {
             opacity: default_opacity(),
             custom_themes: Vec::new(),
             pinned_dirs: Vec::new(),
+            pinned_tools: default_pinned_tools(),
+            world_clock_cities: default_world_clock_cities(),
         }
     }
 }

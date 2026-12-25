@@ -4,6 +4,7 @@ import type {
   BinLookupResult,
   CreateSessionConfig,
   DirectoryListing,
+  ExchangeRatesResult,
   ExitIpProbe,
   FilePreviewResult,
   IpPurityReport,
@@ -11,6 +12,7 @@ import type {
   SessionEvent,
   SessionInfo,
   SystemInfo,
+  WhoisLookupResult,
 } from "../types/terminal";
 
 /** 判断当前是否运行在 Tauri 桌面容器内 */
@@ -31,6 +33,14 @@ export const DEFAULT_SETTINGS: AppSettings = {
   opacity: 1.0,
   customThemes: [],
   pinnedDirs: [],
+  pinnedTools: ["json", "ip", "whois", "bin"],
+  worldClockCities: [
+    "Asia/Shanghai",
+    "Asia/Singapore",
+    "America/Los_Angeles",
+    "America/New_York",
+    "Europe/London",
+  ],
 };
 
 export const sessionBridge = {
@@ -132,6 +142,26 @@ export const sessionBridge = {
     }
     return invoke<IpPurityReport>("inspect_ip_purity", {
       ip: ip?.trim() ? ip.trim() : null,
+    });
+  },
+
+  async lookupWhois(domain: string): Promise<WhoisLookupResult> {
+    if (!isTauriRuntime()) {
+      throw new Error("请在 NexoTerm 桌面端中使用域名 WHOIS 查询");
+    }
+    return invoke<WhoisLookupResult>("lookup_whois", { domain });
+  },
+
+  async fetchExchangeRates(
+    base = "USD",
+    forceRefresh = false,
+  ): Promise<ExchangeRatesResult> {
+    if (!isTauriRuntime()) {
+      throw new Error("请在 NexoTerm 桌面端中使用实时汇率查询");
+    }
+    return invoke<ExchangeRatesResult>("fetch_exchange_rates", {
+      base,
+      forceRefresh,
     });
   },
 

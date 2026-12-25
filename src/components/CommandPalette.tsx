@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Search } from "lucide-react";
 import { getAllThemes, resolveTheme } from "../themes/presets";
+import { TOOL_REGISTRY } from "./tools/toolRegistry";
 import { useWorkspaceStore } from "../store/useWorkspaceStore";
 import type { CommandItem } from "../types/terminal";
 
@@ -150,28 +151,14 @@ export function CommandPalette() {
         keywords: ["file", "explorer", "finder", "dir", "folder", "文件", "目录"],
         run: () => toggleFileExplorer(),
       },
-      {
-        id: "tools.bin",
-        title: "打开工具箱：BIN 卡号段查询",
-        category: "工具箱",
-        shortcut: isMac ? "⌘J" : "Ctrl+J",
-        keywords: ["tools", "bin", "card", "visa", "mastercard", "银行卡"],
-        run: () => openTool("bin"),
-      },
-      {
-        id: "tools.ip",
-        title: "打开工具箱：IP 纯净度分析",
-        category: "工具箱",
-        keywords: ["tools", "ip", "purity", "coffee", "proxy", "vpn", "asn", "纯净度"],
-        run: () => openTool("ip"),
-      },
-      {
-        id: "tools.json",
-        title: "打开工具箱：JSON 序列化分析",
-        category: "工具箱",
-        keywords: ["tools", "json", "format", "unescape", "tree", "格式化", "序列化"],
-        run: () => openTool("json"),
-      },
+      ...TOOL_REGISTRY.map((tool, index) => ({
+        id: `tools.${tool.id}`,
+        title: `打开工具箱：${tool.name}`,
+        category: `工具 · ${tool.category}`,
+        shortcut: index === 0 ? (isMac ? "⌘J" : "Ctrl+J") : undefined,
+        keywords: ["tools", tool.category, ...tool.keywords],
+        run: () => openTool(tool.id),
+      })),
       {
         id: "settings.open",
         title: "打开偏好设置",

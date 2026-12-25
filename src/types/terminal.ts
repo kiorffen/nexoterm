@@ -26,6 +26,8 @@ export interface AppSettings {
   opacity: number;
   customThemes: TerminalTheme[];
   pinnedDirs: string[];
+  pinnedTools: ToolTabId[];
+  worldClockCities: string[];
 }
 
 export interface SessionInfo {
@@ -111,7 +113,42 @@ export interface CommandItem {
   run: () => void;
 }
 
-export type ToolTabId = "bin" | "ip" | "json";
+export type ToolTabId =
+  | "bin"
+  | "ip"
+  | "json"
+  | "whois"
+  | "timestamp"
+  | "url"
+  | "base64"
+  | "tax"
+  | "fx"
+  | "clock"
+  | "visa";
+
+export type ToolCategory = "网络" | "编解码" | "金融" | "开发" | "生活/出行";
+
+export interface ExchangeRatesResult {
+  base: string;
+  rates: Record<string, number>;
+  updatedAt: string;
+  source: string;
+  cached: boolean;
+}
+
+export interface WhoisLookupResult {
+  domain: string;
+  registrar: string;
+  createdAt: string;
+  updatedAt: string;
+  expiresAt: string;
+  statuses: string[];
+  nameservers: string[];
+  dnssec: string;
+  protocol: string;
+  rawText: string;
+  cached: boolean;
+}
 
 export interface BinLookupResult {
   bin: string;

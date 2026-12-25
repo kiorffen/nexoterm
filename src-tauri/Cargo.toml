@@ -1,6 +1,6 @@
 [package]
 name = "nexoterm"
-version = "0.3.0"
+version = "0.4.0"
 description = "NexoTerm - Lightweight, extensible modern terminal with built-in developer toolbox"
 edition = "2021"
 license = "MIT"
@@ -21,7 +21,7 @@ uuid = { version = "1", features = ["v4"] }
 parking_lot = "0.12"
 dirs = "6"
 reqwest = { version = "0.12", features = ["json"] }
-tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "time"] }
 trash = "5"
 base64 = "0.22"
 
