@@ -1,7 +1,7 @@
 [package]
 name = "nexoterm"
-version = "0.1.1"
-description = "NexoTerm - 轻量、现代、高度可扩展的跨平台终端工具"
+version = "0.2.0"
+description = "NexoTerm - Lightweight, extensible modern terminal with built-in developer toolbox"
 edition = "2021"
 license = "MIT"
 
@@ -20,6 +20,8 @@ portable-pty = "0.9"
 uuid = { version = "1", features = ["v4"] }
 parking_lot = "0.12"
 dirs = "6"
+reqwest = { version = "0.12", features = ["json"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
 
 [profile.release]
 panic = "abort"

@@ -7,6 +7,7 @@ import type {
   SystemInfo,
   TabItem,
   TerminalTheme,
+  ToolTabId,
 } from "../types/terminal";
 
 let idSeq = 0;
@@ -129,6 +130,8 @@ interface WorkspaceState {
   activeTabId: string;
   commandPaletteOpen: boolean;
   settingsOpen: boolean;
+  toolsOpen: boolean;
+  activeToolTab: ToolTabId;
   searchTriggerCounter: number;
 
   bootstrap: () => Promise<void>;
@@ -153,6 +156,10 @@ interface WorkspaceState {
 
   setCommandPaletteOpen: (open: boolean) => void;
   setSettingsOpen: (open: boolean) => void;
+  setToolsOpen: (open: boolean) => void;
+  toggleTools: () => void;
+  openTool: (tab: ToolTabId) => void;
+  setActiveToolTab: (tab: ToolTabId) => void;
   triggerSearchInActivePane: () => void;
 }
 
@@ -170,6 +177,8 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   activeTabId: initialTab.id,
   commandPaletteOpen: false,
   settingsOpen: false,
+  toolsOpen: false,
+  activeToolTab: "bin",
   searchTriggerCounter: 0,
 
   bootstrap: async () => {
@@ -369,6 +378,10 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 
   setCommandPaletteOpen: (open) => set({ commandPaletteOpen: open }),
   setSettingsOpen: (open) => set({ settingsOpen: open }),
+  setToolsOpen: (open) => set({ toolsOpen: open }),
+  toggleTools: () => set((state) => ({ toolsOpen: !state.toolsOpen })),
+  openTool: (tab) => set({ toolsOpen: true, activeToolTab: tab }),
+  setActiveToolTab: (tab) => set({ activeToolTab: tab }),
   triggerSearchInActivePane: () =>
     set((state) => ({ searchTriggerCounter: state.searchTriggerCounter + 1 })),
 }));

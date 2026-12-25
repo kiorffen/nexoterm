@@ -108,3 +108,65 @@ export interface CommandItem {
   keywords?: string[];
   run: () => void;
 }
+
+export type ToolTabId = "bin" | "ip" | "json";
+
+export interface BinLookupResult {
+  bin: string;
+  scheme: string;
+  cardType: string;
+  brand: string;
+  prepaid: boolean | null;
+  bank: string;
+  country: string;
+  countryEmoji: string;
+  source: string;
+  cached: boolean;
+}
+
+export interface ExitIpProbe {
+  label: string;
+  ip: string;
+  location: string;
+  ok: boolean;
+  latencyMs: number;
+}
+
+export interface IpGeoInfo {
+  country: string;
+  countryCode: string;
+  region: string;
+  city: string;
+  timezone: string;
+  isp: string;
+  org: string;
+  asn: string;
+}
+
+export interface IpRiskFlags {
+  isDatacenter: boolean;
+  isProxy: boolean;
+  isVpn: boolean;
+  isTor: boolean;
+  isAbuser: boolean;
+  isMobile: boolean;
+}
+
+export interface IpRiskSummary {
+  riskScore: number;
+  purityScore: number;
+  level: "low" | "medium" | "high" | string;
+  levelText: string;
+  conclusion: string;
+}
+
+export interface IpPurityReport {
+  ip: string;
+  isPrivate: boolean;
+  source: string;
+  networkType: string;
+  geo: IpGeoInfo;
+  risk: IpRiskSummary;
+  flags: IpRiskFlags;
+  cached: boolean;
+}

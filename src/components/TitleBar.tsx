@@ -8,6 +8,7 @@ import {
   Search,
   Settings,
   Terminal as TerminalIcon,
+  Wrench,
   X,
 } from "lucide-react";
 import { isTauriRuntime } from "../core/sessionBridge";
@@ -19,11 +20,13 @@ export function TitleBar() {
   const settings = useWorkspaceStore((s) => s.settings);
   const tabs = useWorkspaceStore((s) => s.tabs);
   const activeTabId = useWorkspaceStore((s) => s.activeTabId);
+  const toolsOpen = useWorkspaceStore((s) => s.toolsOpen);
 
   const createTab = useWorkspaceStore((s) => s.createTab);
   const closeTab = useWorkspaceStore((s) => s.closeTab);
   const setActiveTab = useWorkspaceStore((s) => s.setActiveTab);
   const splitActivePane = useWorkspaceStore((s) => s.splitActivePane);
+  const toggleTools = useWorkspaceStore((s) => s.toggleTools);
   const setCommandPaletteOpen = useWorkspaceStore((s) => s.setCommandPaletteOpen);
   const setSettingsOpen = useWorkspaceStore((s) => s.setSettingsOpen);
   const triggerSearchInActivePane = useWorkspaceStore(
@@ -215,20 +218,25 @@ export function TitleBar() {
 
         <button
           type="button"
-          title={`命令面板 (${modKey}K)`}
-          onClick={() => setCommandPaletteOpen(true)}
-          className="flex items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-medium transition hover:brightness-110"
+          title={`开发者工具箱 (${isMac ? "⌘J" : "Ctrl+J"})`}
+          onClick={toggleTools}
+          className="rounded-md p-1.5 transition hover:bg-white/10"
           style={{
-            backgroundColor: theme.ui.elevatedBg,
-            border: `1px solid ${theme.ui.border}`,
-            color: theme.ui.textMuted,
+            backgroundColor: toolsOpen ? theme.ui.accentSoft : "transparent",
+            color: toolsOpen ? theme.ui.accent : theme.ui.textMuted,
           }}
         >
-          <Command className="h-3 w-3" style={{ color: theme.ui.accent }} />
-          <span className="hidden sm:inline">命令</span>
-          <kbd className="rounded bg-black/20 px-1 text-[10px]">
-            {isMac ? "⌘K" : "Ctrl+K"}
-          </kbd>
+          <Wrench className="h-3.5 w-3.5" />
+        </button>
+
+        <button
+          type="button"
+          title={`命令面板 (${isMac ? "⌘K" : "Ctrl+K"})`}
+          onClick={() => setCommandPaletteOpen(true)}
+          className="rounded-md p-1.5 transition hover:bg-white/10"
+          style={{ color: theme.ui.textMuted }}
+        >
+          <Command className="h-3.5 w-3.5" />
         </button>
 
         <button

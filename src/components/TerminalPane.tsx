@@ -156,7 +156,7 @@ export function TerminalPane({
 
       if (
         primary &&
-        ["t", "w", "d", "k", "f", ",", "=", "+", "-", "0", "p", "[", "]"].includes(key)
+        ["t", "w", "d", "k", "j", "f", ",", "=", "+", "-", "0", "p", "[", "]"].includes(key)
       ) {
         return false;
       }

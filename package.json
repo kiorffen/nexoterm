@@ -1,7 +1,7 @@
 {
   "name": "nexoterm",
   "private": true,
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "一款轻量、现代、高度可扩展的跨平台终端工具（基于 Tauri v2 + React + xterm.js）",
   "type": "module",
   "scripts": {

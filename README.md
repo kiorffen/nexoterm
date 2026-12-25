@@ -5,120 +5,159 @@
 <h1 align="center">NexoTerm</h1>
 
 <p align="center">
-  轻量、现代、高度可扩展的跨平台终端工具（macOS 优先，兼顾 Windows / Linux）
+  <strong>A featherweight, extensible modern terminal with a built-in developer toolbox.</strong>
 </p>
 
 <p align="center">
-  基于 <strong>Tauri v2 (Rust)</strong> + <strong>React 19</strong> + <strong>TypeScript</strong> + <strong>xterm.js</strong> 构建
+  Built with <strong>Tauri v2 (Rust)</strong> · <strong>React 19</strong> · <strong>TypeScript</strong> · <strong>xterm.js</strong>
+</p>
+
+<p align="center">
+  <strong>English</strong> | <a href="./README.zh-CN.md">简体中文</a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/kiorffen/nexoterm/releases"><img src="https://img.shields.io/github/v/release/kiorffen/nexoterm?style=flat-square&color=38bdf8" alt="Release" /></a>
+  <img src="https://img.shields.io/badge/macOS%20DMG-2.17%20MiB-34d399?style=flat-square" alt="Bundle Size" />
+  <img src="https://img.shields.io/badge/Tauri%20v2-Rust-f97316?style=flat-square" alt="Tauri v2" />
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-a78bfa?style=flat-square" alt="MIT License" /></a>
 </p>
 
 ---
 
-## 界面预览
+## Why NexoTerm?
 
-### 多标签与自由递归分屏工作台
-<p align="center">
-  <img src="./docs/screenshots/workspace-split.png" alt="NexoTerm 多标签与分屏工作台" width="92%" />
-</p>
+Most modern web-tech terminals (like Electron-based emulators) ship an entire Chromium & Node.js runtime, resulting in **150–200+ MB** installers and **200–450+ MB** idle RAM usage. Meanwhile, pure minimal terminals lack the rich visual workflows developers use every day.
 
-### 偏好设置与可视化主题配色
-<p align="center">
-  <img src="./docs/screenshots/settings-themes.png" alt="NexoTerm 偏好设置与多主题切换" width="92%" />
-</p>
+**NexoTerm bridges both worlds** — near-native speed and tiny memory footprint powered by Rust, paired with a modern React UI and an integrated **Developer Side-Drawer Toolbox** so you never have to leave your terminal for everyday inspection tasks.
 
-## 为什么选择 NexoTerm？（资源消耗对比）
+### Resource Efficiency vs. Typical Electron Terminals
 
-与常见基于 Electron（内置完整 Chromium + Node.js 运行时）的现代终端相比，NexoTerm 采用 **Tauri v2 (Rust 原生后端) + 系统原生 WebView + `portable-pty`** 架构，在保持现代高颜值 UI 与高扩展性的同时，大幅压低了系统开销：
-
-| 对比维度 | **NexoTerm (Tauri v2 + Rust)** | 常见 Electron 现代终端（如 Tabby / Hyper） |
+| Metric | **NexoTerm (Tauri v2 + Rust)** | Typical Electron Terminals (Tabby / Hyper) |
 | :--- | :--- | :--- |
-| **安装包体积 (macOS DMG)** | **~4.3 MiB**（`.app` 约 **4.8 MiB**） | ~130 – 200+ MiB |
-| **常驻内存占用 (空闲)** | **~40 – 80 MiB** | ~200 – 450+ MiB |
-| **冷启动速度** | **毫秒级瞬开** | ~1.5 – 4 秒 |
-| **PTY 底层引擎** | Rust 原生 `portable-pty` + 二进制流 Channel | Node.js `node-pty` (C++ 原生扩展) |
-| **渲染性能** | `xterm.js` 6.0 WebGL GPU 加速（异常自动降级） | `xterm.js` + Chromium 进程 |
+| **macOS DMG Installer** | **~2.2 MiB** (`.app` ~4.0 MiB) | ~130 – 200+ MiB |
+| **Idle Memory (RAM)** | **~40 – 80 MiB** | ~200 – 450+ MiB |
+| **Cold Startup** | **Sub-second (instant)** | ~1.5 – 4 s |
+| **PTY Engine** | Native Rust `portable-pty` + binary IPC `Channel` | Node.js `node-pty` (C++ native addon) |
+| **Rendering** | `xterm.js` 6.0 WebGL GPU acceleration (auto fallback) | `xterm.js` inside bundled Chromium |
 
-> 既有接近原生终端的轻快体感与低内存占用，又拥有现代 React + TypeScript 前端的无限界面定制能力，适合长期常驻后台或同时开启多个分屏工作区。
+---
 
-## 核心特性 (v0.1.1)
+## Key Highlights
 
-- **轻量高性能**：基于 Tauri v2 + Rust `portable-pty`，通过二进制流 `Channel` 直通前端 `xterm.js` 并支持 WebGL GPU 加速渲染。
-- **沉浸式现代界面**：macOS 原生融合标题栏（精准居中 `Overlay` 交通灯、标题栏任意空白区原生拖拽与双击缩放）。
-- **丰富的主题与定制工坊**：内置 **11 套经典配色**（Midnight Aurora、Solarized Dark / Light、Dracula、One Dark Pro、Gruvbox Dark、Obsidian Emerald、Tokyo Night、Catppuccin Mocha、Nord Frost、Daylight Paper），并支持可视化**定制主题工坊**（核心色 + 16 色 ANSI 实时预览、JSON 一键导入导出）。
-- **无损多标签与自由递归分屏**：采用布局计算与终端实例解耦的扁平化渲染引擎，任意层级水平/垂直分屏、拖拽调节比例或关闭分屏时，**已有终端会话与历史输出 100% 保留不中断**。
-- **高效交互体验**：
-  - 默认经典**方块光标 (`Block`)**，支持失焦镂空方块与实时切换竖线/下划线
-  - 内置命令面板（`⌘K` / `Ctrl+K`），支持关键词模糊检索命令、主题与光标样式
-  - 终端输出页内搜索（`⌘F` / `Ctrl+Shift+F`），支持大小写敏感与上下文跳转
-  - 主题、字体、字号、行高、光标样式热更新与本地持久化配置
-- **可扩展架构**：Rust 后端抽象 `ActiveSession` Trait，前端预留命令注册与设置持久化机制，便于后续平滑扩展 SSH、SFTP、Docker、串口与 AI 助手功能。
+### 1. Built-in Developer Toolbox (`⌘J` / `Ctrl+J`)
+Slide open a resizable side drawer right next to your active terminal — copy logs, IPs, or escaped JSON from your shell and inspect them without losing terminal context (plus one-click wide-screen mode `⤢`):
+- **BIN Prefix Lookup**: Identify card scheme (Visa, Mastercard, UnionPay, Amex, JCB, etc.), issuer bank, card type, and country from public 6–8 digit BIN prefixes via a built-in offline database + Rust HTTP fallback (`binlist.net`). Never stores full card numbers.
+- **IP Purity & Multi-Exit Diagnostics**: Inspired by `ip.coffee`, probes multiple exit routes in parallel, checks any IPv4/IPv6 address, and presents a **0–100 Purity Ring Score**, residential vs. IDC/datacenter classification, ASN/ISP/geo breakdown, and a 6-point risk matrix (IDC, Proxy, VPN, Tor, Abuse, Mobile).
+- **JSON Serialization Analyzer**: Zero-latency local JSON workbench featuring **auto-unescape for double-serialized log strings (`\"...\"`)**, pretty-print (2/4 spaces), minify, escape, key sorting, syntax error diagnostics, and an **interactive collapsible Tree View with one-click JSONPath copy** (`$.node.asn`).
 
-## 技术架构
+### 2. Lossless Recursive Split-Pane Engine
+- Split horizontally (`⌘⇧D`) or vertically (`⌘D`) to arbitrary depth and drag dividers smoothly.
+- Layout computation is decoupled from a flat terminal mounting layer — **splitting or closing any pane never unmounts existing terminals**, preserving 100% of scrollback history and running processes.
+
+### 3. 11 Curated Themes + Visual Theme Studio
+- Ships with 11 classic dark & light themes: **Midnight Aurora**, **Solarized Dark**, **Solarized Light**, **Dracula**, **One Dark Pro**, **Gruvbox Dark**, **Obsidian Emerald**, **Tokyo Night**, **Catppuccin Mocha**, **Nord Frost**, and **Daylight Paper**.
+- Built-in **Theme Studio** (`⌘,`) to fork any preset, tweak core + 16 ANSI colors with live terminal preview, and **import/export JSON themes** (compatible with NexoTerm, Windows Terminal, and xterm JSON formats).
+- Classic **Block cursor** by default (hollow outline when unfocused), switchable live to Bar or Underline via Settings or Command Palette.
+
+### 4. Native macOS Polish & Cross-Platform Architecture
+- Seamless macOS `Overlay` titlebar with aligned traffic lights, full blank-area window dragging, and double-click maximize/restore.
+- Minimalist icon-only toolbar keeps visual noise near zero.
+- Backend `ActiveSession` Rust Trait makes extending to **SSH, SFTP, Docker exec, Serial, or AI workflows** clean and modular.
+
+---
+
+## Screenshots
+
+### Built-in Developer Toolbox (`⌘J` · Solarized Dark)
+<p align="center">
+  <img src="./docs/screenshots/tools-drawer.png" alt="NexoTerm Built-in Developer Toolbox" width="92%" />
+</p>
+
+### Multi-Tab & Lossless Split-Pane Workspace
+<p align="center">
+  <img src="./docs/screenshots/workspace-split.png" alt="NexoTerm Split-Pane Workspace" width="92%" />
+</p>
+
+### Theme Presets & Appearance Preferences
+<p align="center">
+  <img src="./docs/screenshots/settings-themes.png" alt="NexoTerm Theme Studio & Preferences" width="92%" />
+</p>
+
+---
+
+## Keyboard Shortcuts
+
+| Action | macOS | Windows / Linux |
+| :--- | :--- | :--- |
+| New Terminal Tab | `⌘ T` | `Ctrl + Shift + T` |
+| Close Active Pane / Tab | `⌘ W` | `Ctrl + Shift + W` |
+| Split Vertically (Right) | `⌘ D` | `Ctrl + Shift + D` |
+| Split Horizontally (Down) | `⌘ ⇧ D` | `Ctrl + Alt + D` |
+| Focus Previous / Next Pane | `⌘ [` / `⌘ ]` | `Ctrl + Shift + [` / `]` |
+| Switch Tab 1–9 | `⌘ 1` – `⌘ 9` | Click Tab |
+| Toggle Developer Toolbox | `⌘ J` | `Ctrl + J` |
+| Open Command Palette | `⌘ K` | `Ctrl + K` |
+| Search in Terminal | `⌘ F` | `Ctrl + Shift + F` |
+| Zoom In / Out / Reset Font | `⌘ +` / `⌘ -` / `⌘ 0` | `Ctrl + Shift + +` / `-` / `0` |
+| Open Preferences | `⌘ ,` | `Ctrl + ,` |
+
+---
+
+## Architecture
 
 ```text
 nexoterm/
-├── src/                      # React + TypeScript + Tailwind v4 前端
-│   ├── components/           # TitleBar / SplitPaneContainer / TerminalPane / CommandPalette / SettingsModal / StatusBar
-│   ├── core/                 # Tauri IPC 会话通信桥 (sessionBridge)
-│   ├── store/                # Zustand 工作区状态与递归分屏树管理
-│   ├── themes/               # 6 套内置 UI + ANSI 16 色主题
-│   └── types/                # 完整 TypeScript 类型定义
-├── src-tauri/                # Rust (Tauri v2) 原生后端
-│   ├── src/session/          # ActiveSession 统一抽象 + LocalPtySession (portable-pty)
-│   ├── src/settings.rs       # 跨平台本地 JSON 配置持久化
-│   └── src/commands.rs       # Tauri Command 接口层
-└── assets/                   # 应用主图标与备选设计源文件
+├── src/                      # React 19 + TypeScript + Tailwind v4 Frontend
+│   ├── components/           # TitleBar / SplitPaneContainer / TerminalPane / CommandPalette / SettingsModal
+│   │   └── tools/            # Resizable ToolsDrawer + BinTool / IpPurityTool / JsonTool
+│   ├── core/                 # Tauri IPC bridge (sessionBridge)
+│   ├── store/                # Zustand workspace store & split-tree layout state
+│   ├── themes/               # 11 built-in themes + Theme Studio derivation & JSON parser
+│   └── types/                # Strict TypeScript contracts
+├── src-tauri/                # Rust (Tauri v2) Native Backend
+│   ├── src/session/          # ActiveSession trait + cross-platform LocalPtySession (portable-pty)
+│   ├── src/tools.rs          # Native async HTTP services for BIN lookup & IP purity diagnostics
+│   ├── src/settings.rs       # Cross-platform JSON settings & custom themes persistence
+│   └── src/commands.rs       # Tauri invoke command surface
+└── assets/                   # macOS Squircle app icon sources
 ```
 
-## 快捷键一览
+---
 
-| 操作 | macOS | Windows / Linux |
-| :--- | :--- | :--- |
-| 新建终端标签 | `⌘ T` | `Ctrl + Shift + T` |
-| 关闭当前分屏 / 标签 | `⌘ W` | `Ctrl + Shift + W` |
-| 向右垂直分屏 | `⌘ D` | `Ctrl + Shift + D` |
-| 向下水平分屏 | `⌘ ⇧ D` | `Ctrl + Alt + D` |
-| 切换相邻分屏 | `⌘ [` / `⌘ ]` | `Ctrl + Shift + [` / `]` |
-| 快速切换标签页 | `⌘ 1` ~ `⌘ 9` | 点击标签 |
-| 打开命令面板 | `⌘ K` | `Ctrl + K` |
-| 终端输出搜索 | `⌘ F` | `Ctrl + Shift + F` |
-| 放大 / 缩小 / 重置字号 | `⌘ +` / `⌘ -` / `⌘ 0` | `Ctrl + Shift + +` / `-` / `0` |
-| 打开偏好设置 | `⌘ ,` | `Ctrl + ,` |
+## Development & Build
 
-## 本地开发与构建
-
-### 前置依赖
-
+### Prerequisites
 - [Node.js](https://nodejs.org/) >= 20
 - [Rust & Cargo](https://rustup.rs/) >= 1.80
-- macOS：Xcode Command Line Tools（`xcode-select --install`）
-- Windows：MSVC Build Tools 与 WebView2（Windows 11 默认自带）
+- **macOS**: Xcode Command Line Tools (`xcode-select --install`)
+- **Windows**: MSVC Build Tools & WebView2 (pre-installed on Windows 11)
 
-### 运行开发环境
-
+### Run Locally
 ```bash
-# 安装前端依赖
 npm install
-
-# 启动 Tauri 桌面端热重载开发模式
 npm run tauri:dev
 ```
 
-### 打包正式桌面安装包
-
+### Build Production Installer
 ```bash
-# 构建当前平台安装包（macOS 生成 .app / .dmg，Windows 生成 .msi / .exe）
+# macOS -> .app & .dmg | Windows -> .msi & .exe
 npm run tauri:build
 ```
 
-## 后续规划 (Roadmap)
+---
 
-- [ ] SSH 主机管理器（支持密码 / 密钥 / `~/.ssh/config` 导入 / 跳板机）
-- [ ] SFTP 可视化文件侧边栏（拖拽上传与下载）
-- [ ] 插件化扩展系统与快捷命令片段库
-- [ ] AI 终端助手（自然语言转命令、报错智能解释）
-- [ ] Windows 原生标题栏与 ConPTY 深度体验打磨
+## Roadmap
+
+- [x] Cross-platform local PTY engine (`portable-pty` + Tauri v2 binary `Channel`)
+- [x] Lossless recursive split panes, multi-tabs & native macOS titlebar
+- [x] 11 classic themes + Visual Theme Studio (JSON import/export) + Block cursor
+- [x] Built-in Developer Toolbox (`⌘J`): BIN Lookup, IP Purity Diagnostics, JSON Analyzer
+- [ ] SSH profile manager (keys, `~/.ssh/config`, JumpHost) & SFTP sidebar
+- [ ] Command snippets & plugin extension API
+- [ ] Built-in AI terminal assistant (command generation & error diagnostics)
+- [ ] Automated GitHub Actions cross-platform releases (macOS Universal + Windows)
 
 ## License
 
-MIT
+MIT © NexoTerm Contributors

@@ -4,6 +4,7 @@ import { SettingsModal } from "./components/SettingsModal";
 import { SplitPaneContainer } from "./components/SplitPaneContainer";
 import { StatusBar } from "./components/StatusBar";
 import { TitleBar } from "./components/TitleBar";
+import { ToolsDrawer } from "./components/tools/ToolsDrawer";
 import { resolveTheme } from "./themes/presets";
 import { collectLeafPanes, useWorkspaceStore } from "./store/useWorkspaceStore";
 
@@ -22,6 +23,7 @@ export default function App() {
   const updateSettings = useWorkspaceStore((s) => s.updateSettings);
   const setCommandPaletteOpen = useWorkspaceStore((s) => s.setCommandPaletteOpen);
   const setSettingsOpen = useWorkspaceStore((s) => s.setSettingsOpen);
+  const toggleTools = useWorkspaceStore((s) => s.toggleTools);
   const triggerSearchInActivePane = useWorkspaceStore(
     (s) => s.triggerSearchInActivePane,
   );
@@ -76,6 +78,12 @@ export default function App() {
         e.preventDefault();
         const isOpen = useWorkspaceStore.getState().commandPaletteOpen;
         setCommandPaletteOpen(!isOpen);
+        return;
+      }
+
+      if ((isMac ? e.metaKey : e.ctrlKey) && key === "j") {
+        e.preventDefault();
+        toggleTools();
         return;
       }
 
@@ -149,6 +157,7 @@ export default function App() {
     closePane,
     splitActivePane,
     setCommandPaletteOpen,
+    toggleTools,
     triggerSearchInActivePane,
     setSettingsOpen,
     updateSettings,
@@ -166,33 +175,37 @@ export default function App() {
     >
       <TitleBar />
 
-      {/* 主终端工作区：所有标签保持挂载，通过显隐切换确保后台 PTY 会话不断开 */}
-      <main className="relative min-h-0 flex-1 overflow-hidden">
-        {tabs.map((tab) => {
-          const isVisible = tab.id === activeTabId;
-          const totalPaneCount = collectLeafPanes(tab.root).length;
+      {/* 主工作区：左侧多标签终端 + 右侧可拉伸 Tools 抽屉 */}
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+        <main className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
+          {tabs.map((tab) => {
+            const isVisible = tab.id === activeTabId;
+            const totalPaneCount = collectLeafPanes(tab.root).length;
 
-          return (
-            <div
-              key={tab.id}
-              className="absolute inset-0"
-              style={{
-                visibility: isVisible ? "visible" : "hidden",
-                zIndex: isVisible ? 1 : 0,
-                pointerEvents: isVisible ? "auto" : "none",
-              }}
-            >
-              <SplitPaneContainer
-                tabId={tab.id}
-                node={tab.root}
-                activePaneId={tab.activePaneId}
-                isTabVisible={isVisible}
-                totalPaneCount={totalPaneCount}
-              />
-            </div>
-          );
-        })}
-      </main>
+            return (
+              <div
+                key={tab.id}
+                className="absolute inset-0"
+                style={{
+                  visibility: isVisible ? "visible" : "hidden",
+                  zIndex: isVisible ? 1 : 0,
+                  pointerEvents: isVisible ? "auto" : "none",
+                }}
+              >
+                <SplitPaneContainer
+                  tabId={tab.id}
+                  node={tab.root}
+                  activePaneId={tab.activePaneId}
+                  isTabVisible={isVisible}
+                  totalPaneCount={totalPaneCount}
+                />
+              </div>
+            );
+          })}
+        </main>
+
+        <ToolsDrawer />
+      </div>
 
       <StatusBar />
       <CommandPalette />

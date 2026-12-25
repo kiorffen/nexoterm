@@ -5,6 +5,7 @@ use crate::session::{
     local::detect_default_shell, CreateSessionConfig, SessionEvent, SessionInfo, SessionManager,
 };
 use crate::settings::{self, AppSettings};
+use crate::tools::{self, BinLookupResult, ExitIpProbe, IpPurityReport};
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -67,4 +68,19 @@ pub fn load_settings(app: AppHandle) -> Result<AppSettings, String> {
 #[tauri::command]
 pub fn save_settings(app: AppHandle, settings: AppSettings) -> Result<(), String> {
     settings::save(&app, &settings)
+}
+
+#[tauri::command]
+pub async fn lookup_bin(bin: String) -> Result<BinLookupResult, String> {
+    tools::lookup_bin(&bin).await
+}
+
+#[tauri::command]
+pub async fn probe_exit_ips() -> Vec<ExitIpProbe> {
+    tools::probe_exit_ips().await
+}
+
+#[tauri::command]
+pub async fn inspect_ip_purity(ip: Option<String>) -> Result<IpPurityReport, String> {
+    tools::inspect_ip_purity(ip.as_deref()).await
 }

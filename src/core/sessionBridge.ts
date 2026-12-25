@@ -1,7 +1,10 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import type {
   AppSettings,
+  BinLookupResult,
   CreateSessionConfig,
+  ExitIpProbe,
+  IpPurityReport,
   SessionEvent,
   SessionInfo,
   SystemInfo,
@@ -103,5 +106,28 @@ export const sessionBridge = {
       return;
     }
     await invoke("save_settings", { settings });
+  },
+
+  async lookupBin(bin: string): Promise<BinLookupResult> {
+    if (!isTauriRuntime()) {
+      throw new Error("请在 NexoTerm 桌面端中使用 BIN 查询");
+    }
+    return invoke<BinLookupResult>("lookup_bin", { bin });
+  },
+
+  async probeExitIps(): Promise<ExitIpProbe[]> {
+    if (!isTauriRuntime()) {
+      return [];
+    }
+    return invoke<ExitIpProbe[]>("probe_exit_ips");
+  },
+
+  async inspectIpPurity(ip?: string): Promise<IpPurityReport> {
+    if (!isTauriRuntime()) {
+      throw new Error("请在 NexoTerm 桌面端中使用 IP 纯净度检测");
+    }
+    return invoke<IpPurityReport>("inspect_ip_purity", {
+      ip: ip?.trim() ? ip.trim() : null,
+    });
   },
 };
