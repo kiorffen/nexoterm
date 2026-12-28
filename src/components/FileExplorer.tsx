@@ -41,7 +41,35 @@ import type {
   TerminalTheme,
 } from "../types/terminal";
 
-type SortBy = "name" | "size" | "time";
+type SortBy = "name" | "mtime" | "ctime" | "size";
+type RightColMode = "size" | "mtime" | "ctime";
+
+function formatShortTime(ms: number): string {
+  if (!ms) return "-";
+  const d = new Date(ms);
+  const now = new Date();
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  const dd = String(d.getDate()).padStart(2, "0");
+  if (d.getFullYear() === now.getFullYear()) {
+    const hh = String(d.getHours()).padStart(2, "0");
+    const mi = String(d.getMinutes()).padStart(2, "0");
+    return `${mm}-${dd} ${hh}:${mi}`;
+  }
+  const yy = String(d.getFullYear()).slice(-2);
+  return `${yy}-${mm}-${dd}`;
+}
+
+function formatFullTime(ms: number): string {
+  if (!ms) return "-";
+  const d = new Date(ms);
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  const dd = String(d.getDate()).padStart(2, "0");
+  const hh = String(d.getHours()).padStart(2, "0");
+  const mi = String(d.getMinutes()).padStart(2, "0");
+  const ss = String(d.getSeconds()).padStart(2, "0");
+  return `${yyyy}-${mm}-${dd} ${hh}:${mi}:${ss}`;
+}
 
 function formatFileSize(bytes: number): string {
   if (!bytes) return "";
@@ -131,6 +159,8 @@ export function FileExplorer() {
   const [showHidden, setShowHidden] = useState(false);
   const [filterText, setFilterText] = useState("");
   const [sortBy, setSortBy] = useState<SortBy>("name");
+  const [rightCol, setRightCol] = useState<RightColMode>("size");
+  const [hoveredEntry, setHoveredEntry] = useState<FsEntry | null>(null);
   const [sortMenuOpen, setSortMenuOpen] = useState(false);
   const [bookmarksOpen, setBookmarksOpen] = useState(false);
   const [quickLocations, setQuickLocations] = useState<QuickLocation[]>([]);
@@ -484,7 +514,8 @@ export function FileExplorer() {
       const bDir = b.kind === "dir" ? 1 : 0;
       if (aDir !== bDir) return bDir - aDir;
       if (sortBy === "size") return b.size - a.size;
-      if (sortBy === "time") return b.modifiedMs - a.modifiedMs;
+      if (sortBy === "mtime") return b.modifiedMs - a.modifiedMs;
+      if (sortBy === "ctime") return b.createdMs - a.createdMs;
       return a.name.toLowerCase().localeCompare(b.name.toLowerCase());
     });
     return list;
@@ -976,14 +1007,20 @@ export function FileExplorer() {
               }}
             >
               <span>
-                {sortBy === "name" ? "名称" : sortBy === "size" ? "大小" : "时间"}
+                {sortBy === "name"
+                  ? "名称"
+                  : sortBy === "mtime"
+                    ? "修改"
+                    : sortBy === "ctime"
+                      ? "创建"
+                      : "大小"}
               </span>
               <ChevronDown className="h-3 w-3 opacity-60" />
             </button>
 
             {sortMenuOpen && (
               <div
-                className="absolute right-0 z-40 mt-1 w-24 rounded-lg p-1 shadow-xl"
+                className="absolute right-0 z-40 mt-1 w-28 rounded-lg p-1 shadow-xl"
                 style={{
                   backgroundColor: theme.ui.elevatedBg,
                   border: `1px solid ${theme.ui.border}`,
@@ -993,8 +1030,9 @@ export function FileExplorer() {
                 {(
                   [
                     { id: "name", label: "名称" },
-                    { id: "size", label: "大小" },
-                    { id: "time", label: "时间" },
+                    { id: "mtime", label: "修改时间" },
+                    { id: "ctime", label: "创建时间" },
+                    { id: "size", label: "文件大小" },
                   ] as { id: SortBy; label: string }[]
                 ).map((opt) => {
                   const active = sortBy === opt.id;
@@ -1004,6 +1042,14 @@ export function FileExplorer() {
                       type="button"
                       onClick={() => {
                         setSortBy(opt.id);
+                        // 排序与右列显示指标智能联动
+                        if (
+                          opt.id === "size" ||
+                          opt.id === "mtime" ||
+                          opt.id === "ctime"
+                        ) {
+                          setRightCol(opt.id);
+                        }
                         setSortMenuOpen(false);
                       }}
                       className="flex w-full items-center justify-between rounded-md px-2 py-1 text-left text-[11px] transition hover:bg-white/10"
@@ -1021,6 +1067,44 @@ export function FileExplorer() {
                 })}
               </div>
             )}
+          </div>
+        </div>
+
+        {/* 方案 A：紧凑单行右列显示切换（大小 / 修改 / 创建） */}
+        <div className="flex items-center justify-between pt-0.5 text-[10px]">
+          <span className="opacity-50">右列指标</span>
+          <div
+            className="flex items-center gap-0.5 rounded-md p-0.5"
+            style={{
+              backgroundColor: theme.ui.elevatedBg,
+              border: `1px solid ${theme.ui.border}`,
+            }}
+          >
+            {(
+              [
+                { id: "size", label: "大小" },
+                { id: "mtime", label: "修改" },
+                { id: "ctime", label: "创建" },
+              ] as { id: RightColMode; label: string }[]
+            ).map((col) => {
+              const active = rightCol === col.id;
+              return (
+                <button
+                  key={col.id}
+                  type="button"
+                  onClick={() => setRightCol(col.id)}
+                  className="rounded px-2 py-0.5 font-medium transition"
+                  style={{
+                    backgroundColor: active
+                      ? theme.ui.accentSoft
+                      : "transparent",
+                    color: active ? theme.ui.accent : theme.ui.textMuted,
+                  }}
+                >
+                  {col.label}
+                </button>
+              );
+            })}
           </div>
         </div>
       </div>
@@ -1196,6 +1280,12 @@ export function FileExplorer() {
                       void handleOpenPreview(entry);
                     }
                   }}
+                  onMouseEnter={() => setHoveredEntry(entry)}
+                  onMouseLeave={() =>
+                    setHoveredEntry((cur) =>
+                      cur?.path === entry.path ? null : cur,
+                    )
+                  }
                   onContextMenu={(e) => {
                     e.preventDefault();
                     e.stopPropagation();
@@ -1203,6 +1293,7 @@ export function FileExplorer() {
                     setSelectedPath(entry.path);
                     setContextMenu({ x: e.clientX, y: e.clientY, entry });
                   }}
+                  title={`${entry.name}\n修改时间：${formatFullTime(entry.modifiedMs)}\n创建时间：${formatFullTime(entry.createdMs)}${entry.kind !== "dir" ? `\n文件大小：${formatFileSize(entry.size)}` : ""}`}
                   className="group relative flex h-8 cursor-pointer items-center justify-between gap-2 rounded-lg px-2 transition-colors hover:bg-white/5"
                   style={{
                     backgroundColor: isSelected
@@ -1224,9 +1315,13 @@ export function FileExplorer() {
 
                   {/* 固定槽位 + opacity 切换，彻底杜绝 hover 时行高变化导致的列表上下晃动 */}
                   <div className="relative flex h-6 shrink-0 items-center justify-end">
-                    {entry.kind !== "dir" && (
-                      <span className="font-mono text-[10px] opacity-45 transition-opacity group-hover:opacity-0">
-                        {formatFileSize(entry.size)}
+                    {(rightCol !== "size" || entry.kind !== "dir") && (
+                      <span className="whitespace-nowrap font-mono text-[10px] opacity-50 transition-opacity group-hover:opacity-0">
+                        {rightCol === "size"
+                          ? formatFileSize(entry.size)
+                          : rightCol === "mtime"
+                            ? formatShortTime(entry.modifiedMs)
+                            : formatShortTime(entry.createdMs)}
                       </span>
                     )}
                     <div className="pointer-events-none absolute right-0 flex items-center gap-0.5 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100">
@@ -1283,9 +1378,17 @@ export function FileExplorer() {
                 {preview?.name || "正在加载预览..."}
               </div>
               {preview && (
-                <div className="text-[10px] opacity-55">
-                  {formatFileSize(preview.size)}
-                  {preview.truncated ? " · 已截取前 128 KB" : ""}
+                <div className="space-y-0.5 text-[10px] opacity-60">
+                  <div>
+                    {formatFileSize(preview.size)}
+                    {preview.truncated ? " · 已截取前 128 KB" : ""}
+                  </div>
+                  <div className="font-mono text-[9px] leading-tight">
+                    改 {formatFullTime(preview.modifiedMs)}
+                  </div>
+                  <div className="font-mono text-[9px] leading-tight opacity-85">
+                    建 {formatFullTime(preview.createdMs)}
+                  </div>
                 </div>
               )}
             </div>
@@ -1397,6 +1500,35 @@ export function FileExplorer() {
           </div>
         </div>
       )}
+
+      {/* 固定高度底部状态栏（悬停即时显示完整改/建时间，零布局晃动） */}
+      <div
+        className="flex h-6 shrink-0 items-center justify-between gap-2 px-2.5 font-mono text-[10px]"
+        style={{
+          backgroundColor: theme.ui.titlebarBg,
+          borderTop: `1px solid ${theme.ui.border}`,
+          color: theme.ui.textMuted,
+        }}
+      >
+        {hoveredEntry ? (
+          <>
+            <span className="truncate">
+              改 {formatShortTime(hoveredEntry.modifiedMs)} · 建{" "}
+              {formatShortTime(hoveredEntry.createdMs)}
+            </span>
+            <span className="shrink-0 opacity-80">
+              {hoveredEntry.kind === "dir"
+                ? "目录"
+                : formatFileSize(hoveredEntry.size)}
+            </span>
+          </>
+        ) : (
+          <>
+            <span className="opacity-65">{filteredEntries.length} 项</span>
+            <span className="opacity-45">悬停查看创建/修改时间</span>
+          </>
+        )}
+      </div>
 
       {/* 右键操作菜单 */}
       {contextMenu && (

@@ -266,6 +266,7 @@ export interface FsEntry {
   kind: "dir" | "file" | "symlink" | string;
   size: number;
   modifiedMs: number;
+  createdMs: number;
   isHidden: boolean;
   ext: string;
 }
@@ -282,6 +283,8 @@ export interface FilePreviewResult {
   name: string;
   kind: "text" | "image" | "binary" | string;
   size: number;
+  modifiedMs: number;
+  createdMs: number;
   truncated: boolean;
   content: string | null;
   dataUri: string | null;

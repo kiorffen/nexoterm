@@ -15,6 +15,7 @@ pub struct FsEntry {
     pub kind: String,
     pub size: u64,
     pub modified_ms: u64,
+    pub created_ms: u64,
     pub is_hidden: bool,
     pub ext: String,
 }
@@ -37,6 +38,8 @@ pub struct FilePreviewResult {
     pub name: String,
     pub kind: String,
     pub size: u64,
+    pub modified_ms: u64,
+    pub created_ms: u64,
     pub truncated: bool,
     pub content: Option<String>,
     pub data_uri: Option<String>,
@@ -71,6 +74,14 @@ fn expand_path(raw: Option<&str>) -> PathBuf {
 
 fn modified_millis(meta: &fs::Metadata) -> u64 {
     meta.modified()
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+fn created_millis(meta: &fs::Metadata) -> u64 {
+    meta.created()
         .ok()
         .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
         .map(|d| d.as_millis() as u64)
@@ -184,6 +195,7 @@ pub fn list_directory(raw_path: Option<&str>, show_hidden: bool) -> Result<Direc
             kind: kind.to_string(),
             size: if kind == "dir" { 0 } else { meta.len() },
             modified_ms: modified_millis(&meta),
+            created_ms: created_millis(&meta),
             is_hidden,
             ext,
         });
@@ -224,6 +236,8 @@ pub fn read_file_preview(raw_path: &str) -> Result<FilePreviewResult, String> {
         .unwrap_or("")
         .to_lowercase();
     let size = meta.len();
+    let modified_ms = modified_millis(&meta);
+    let created_ms = created_millis(&meta);
 
     // 图片文件支持内联缩略预览（上限 4 MB）
     if matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "gif" | "webp" | "svg") {
@@ -243,6 +257,8 @@ pub fn read_file_preview(raw_path: &str) -> Result<FilePreviewResult, String> {
                 name,
                 kind: "image".to_string(),
                 size,
+                modified_ms,
+                created_ms,
                 truncated: false,
                 content: None,
                 data_uri: Some(format!("data:{mime};base64,{encoded}")),
@@ -266,6 +282,8 @@ pub fn read_file_preview(raw_path: &str) -> Result<FilePreviewResult, String> {
             name,
             kind: "binary".to_string(),
             size,
+            modified_ms,
+            created_ms,
             truncated: false,
             content: None,
             data_uri: None,
@@ -279,6 +297,8 @@ pub fn read_file_preview(raw_path: &str) -> Result<FilePreviewResult, String> {
         name,
         kind: "text".to_string(),
         size,
+        modified_ms,
+        created_ms,
         truncated: size as usize > MAX_PREVIEW_BYTES,
         content: Some(text),
         data_uri: None,
