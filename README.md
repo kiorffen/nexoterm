@@ -18,7 +18,7 @@
 
 <p align="center">
   <a href="https://github.com/kiorffen/nexoterm/releases"><img src="https://img.shields.io/github/v/release/kiorffen/nexoterm?style=flat-square&color=38bdf8" alt="Release" /></a>
-  <img src="https://img.shields.io/badge/macOS%20DMG-2.51%20MiB-34d399?style=flat-square" alt="Bundle Size" />
+  <img src="https://img.shields.io/badge/macOS%20DMG-2.52%20MiB-34d399?style=flat-square" alt="Bundle Size" />
   <img src="https://img.shields.io/badge/Built--in%20Tools-20-fbbf24?style=flat-square" alt="20 Built-in Tools" />
   <img src="https://img.shields.io/badge/Hot--Exit%20Editor-CodeMirror%206-c084fc?style=flat-square" alt="Hot-Exit Editor" />
   <img src="https://img.shields.io/badge/Tauri%20v2-Rust-f97316?style=flat-square" alt="Tauri v2" />
@@ -37,7 +37,7 @@ Most modern web-tech terminals (like Electron-based emulators) ship an entire Ch
 
 | Metric | **NexoTerm (Tauri v2 + Rust)** | Typical Electron Terminals (Tabby / Hyper) |
 | :--- | :--- | :--- |
-| **macOS DMG Installer** | **~2.51 MiB** (`.app` ~4.4 MiB) | ~130 – 200+ MiB |
+| **macOS DMG Installer** | **~2.52 MiB** (`.app` ~4.5 MiB) | ~130 – 200+ MiB |
 | **Idle Memory (RAM)** | **~40 – 80 MiB** | ~200 – 450+ MiB |
 | **Cold Startup** | **Sub-second (instant)** | ~1.5 – 4 s |
 | **PTY Engine** | Native Rust `portable-pty` + binary IPC `Channel` | Node.js `node-pty` (C++ native addon) |
@@ -70,7 +70,7 @@ Toggle a sleek resizable left sidebar that coexists cleanly alongside the termin
 - **Two-Way Directory Sync**: Jump the active terminal directly into any browsed folder (`cd`), open a new tab at that directory, or pull the active shell's live working directory back into the explorer (`⌖`) without touching your `.zshrc`.
 - **Rapid Directory Navigation**: Editable breadcrumb address bar (supports `~/` expansion), Back/Forward history, a clean grouped **★ Bookmarks & System Locations** matte popover synced with `⌘K` Command Palette for instant terminal `cd`, plus quick filter, sorting, and `.*` dotfiles toggle.
 - **Instant Preview & Toolbox Handoff**: Preview code, configs, logs, and images (PNG/JPG/WebP/SVG) inline; send any `.json` file straight into the right-hand **JSON Serialization Analyzer** in one click, or insert safely-quoted paths (`↵`) into your shell cursor.
-- **Safe File Operations**: Create folders, rename inline, reveal in Finder/Explorer, open with default app, and safely move items to the OS Trash with confirmation.
+- **Safe File Operations**: **Copy, Cut & Paste files/folders (`⌘C` / `⌘X` / `⌘V`)** synced directly with the native OS file clipboard (paste straight to/from Finder, Desktop, or chat apps, with smart `copy` collision naming & cross-volume move fallback), create folders, rename inline, reveal in Finder/Explorer, open with default app, and safely move items to the OS Trash with confirmation.
 
 ### 2. Built-in 20-in-1 Toolbox & Customizable Launcher (`⌘J` / `Ctrl+J`)
 Slide open a resizable side drawer right next to your active terminal (plus one-click wide-screen mode `⤢`). Powered by a unified **`ToolRegistry`** architecture featuring a **`⊞ All (20)` Launcher** (fuzzy search + 5 category pills + 2-column matte grid) and **★ Pinned Top Bar** (pin up to 5 favorite tools, synced with `⌘K` Command Palette):

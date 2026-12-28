@@ -18,7 +18,7 @@
 
 <p align="center">
   <a href="https://github.com/kiorffen/nexoterm/releases"><img src="https://img.shields.io/github/v/release/kiorffen/nexoterm?style=flat-square&color=38bdf8" alt="Release" /></a>
-  <img src="https://img.shields.io/badge/macOS%20DMG-2.51%20MiB-34d399?style=flat-square" alt="Bundle Size" />
+  <img src="https://img.shields.io/badge/macOS%20DMG-2.52%20MiB-34d399?style=flat-square" alt="Bundle Size" />
   <img src="https://img.shields.io/badge/%E5%86%85%E7%BD%AE%E5%B7%A5%E5%85%B7-20%20%E6%AC%BE-fbbf24?style=flat-square" alt="20 Built-in Tools" />
   <img src="https://img.shields.io/badge/%E5%BA%95%E9%83%A8%E7%BC%96%E8%BE%91%E5%99%A8-Hot%20Exit-c084fc?style=flat-square" alt="Hot-Exit Editor" />
   <img src="https://img.shields.io/badge/Tauri%20v2-Rust-f97316?style=flat-square" alt="Tauri v2" />
@@ -35,7 +35,7 @@
 
 | 对比维度 | **NexoTerm (Tauri v2 + Rust)** | 常见 Electron 现代终端（如 Tabby / Hyper） |
 | :--- | :--- | :--- |
-| **安装包体积 (macOS DMG)** | **~2.51 MiB**（`.app` 约 **4.4 MiB**） | ~130 – 200+ MiB |
+| **安装包体积 (macOS DMG)** | **~2.52 MiB**（`.app` 约 **4.5 MiB**） | ~130 – 200+ MiB |
 | **常驻内存占用 (空闲)** | **~40 – 80 MiB** | ~200 – 450+ MiB |
 | **冷启动速度** | **毫秒级瞬开** | ~1.5 – 4 秒 |
 | **PTY 底层引擎** | Rust 原生 `portable-pty` + 二进制流 `Channel` | Node.js `node-pty` (C++ 原生扩展) |
@@ -68,7 +68,7 @@ curl -fsSL https://raw.githubusercontent.com/kiorffen/nexoterm/main/install.sh |
 - **终端 ↔ 文件栏双向同步**：一键 `cd` 让当前终端切入浏览目录、右键在指定目录新建终端标签，或点击 `⌖` 实时读取当前终端进程的工作目录同步回文件栏（无需修改 `.zshrc`）。
 - **极速目录定位**：可点击/双击直接输入跳转的面包屑地址栏（支持 `~/` 展开）、前进/后退历史、分组清晰的 **★ 书签与系统位置** 哑光弹层（自动同步进 `⌘K` 命令面板秒切）、当前目录实时过滤、排序与 `.*` 隐藏文件开关。
 - **内置极速预览 + 打通 JSON 工具箱**：点击文本/代码/日志/图片（PNG/JPG/WebP/SVG）直接在底部预览；预览 `.json` 文件时支持**一键送入右侧 JSON 序列化分析器**；悬停任意条目点 `↵` 直接向终端光标插入带安全引号的完整路径。
-- **安全实用文件操作**：行内新建文件夹、重命名、在 Finder 中显示、默认应用打开，以及接入系统原生废纸篓的安全删除（带二次确认）。
+- **安全实用文件操作**：支持真实文件/文件夹的 **复制、剪切与粘贴（`⌘C` / `⌘X` / `⌘V`）**，并与系统原生文件剪贴板双向互通（可直接和 Finder / 桌面 / 微信 / 飞书互相粘贴，同名自动生成 `副本` 后缀、跨卷移动自动降级复制+清理），以及行内新建文件夹、重命名、在 Finder 中显示、默认应用打开与系统废纸篓安全删除（带二次确认）。
 
 ### 2. 内置 20 合 1 开发者与效率工具箱 + 启动器（`⌘J` / `Ctrl+J`）
 点击顶栏极简扳手图标或按 `⌘J`，从右侧平滑展开可拖拽拉宽的辅助抽屉（支持一键宽屏 `⤢`），**完全不遮挡左侧终端**。底层由统一 **`ToolRegistry`** 驱动，内置 **`⊞ 全部 (20)` 启动器**（关键词模糊搜索 + 5 大分类胶囊 + 2 列哑光卡片宫格）与 **顶栏 `★` 自定义置顶**（最多置顶 5 个最高频工具，自动持久化并同步至 `⌘K` 命令面板）：

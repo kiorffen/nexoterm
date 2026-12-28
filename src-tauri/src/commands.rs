@@ -2,7 +2,9 @@ use serde::Serialize;
 use tauri::{ipc::Channel, AppHandle, State};
 
 use crate::editor::{self, EditorDiskFile, EditorSessionState};
-use crate::fs_manager::{self, DirectoryListing, FilePreviewResult, QuickLocation};
+use crate::fs_manager::{
+    self, DirectoryListing, FilePreviewResult, PasteResult, QuickLocation,
+};
 use crate::session::{
     local::detect_default_shell, CreateSessionConfig, SessionEvent, SessionInfo, SessionManager,
 };
@@ -161,6 +163,31 @@ pub fn reveal_in_os(path: String) -> Result<(), String> {
 #[tauri::command]
 pub fn open_with_default_app(path: String) -> Result<(), String> {
     fs_manager::open_with_default_app(&path)
+}
+
+#[tauri::command]
+pub async fn copy_files_to_clipboard(paths: Vec<String>) -> Result<(), String> {
+    tokio::task::spawn_blocking(move || fs_manager::copy_files_to_clipboard(&paths))
+        .await
+        .map_err(|e| format!("复制文件任务异常: {e}"))?
+}
+
+#[tauri::command]
+pub async fn get_clipboard_files() -> Vec<String> {
+    tokio::task::spawn_blocking(fs_manager::get_clipboard_files)
+        .await
+        .unwrap_or_default()
+}
+
+#[tauri::command]
+pub async fn paste_entries(
+    target_dir: String,
+    sources: Option<Vec<String>>,
+    mode: String,
+) -> Result<PasteResult, String> {
+    tokio::task::spawn_blocking(move || fs_manager::paste_entries(&target_dir, sources, &mode))
+        .await
+        .map_err(|e| format!("粘贴文件任务异常: {e}"))?
 }
 
 #[tauri::command]

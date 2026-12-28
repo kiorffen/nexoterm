@@ -6,6 +6,7 @@ import {
   Braces,
   Check,
   ChevronDown,
+  ClipboardPaste,
   Copy,
   CornerDownLeft,
   Crosshair,
@@ -13,6 +14,7 @@ import {
   FileCode2,
   FileImage,
   FileJson,
+  Files,
   FileText,
   Folder,
   FolderOpen,
@@ -21,6 +23,7 @@ import {
   Loader2,
   Pencil,
   RefreshCw,
+  Scissors,
   Search,
   Star,
   Terminal,
@@ -148,12 +151,23 @@ export function FileExplorer() {
   const [renameDraft, setRenameDraft] = useState("");
   const [confirmTrashEntry, setConfirmTrashEntry] = useState<FsEntry | null>(null);
 
-  // 右键菜单
+  // 右键菜单（条目菜单 + 空白处菜单）
   const [contextMenu, setContextMenu] = useState<{
     x: number;
     y: number;
     entry: FsEntry;
   } | null>(null);
+  const [emptyMenu, setEmptyMenu] = useState<{ x: number; y: number } | null>(
+    null,
+  );
+
+  // 文件复制 / 剪切状态（同时同步 macOS / Windows 系统文件剪贴板）
+  const [fileClipboard, setFileClipboard] = useState<{
+    path: string;
+    name: string;
+    mode: "copy" | "cut";
+  } | null>(null);
+  const [pasting, setPasting] = useState(false);
 
   // 底部极速文件预览
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
@@ -222,15 +236,16 @@ export function FileExplorer() {
 
   // 点击页面其他位置收起右键菜单、排序菜单与书签弹层
   useEffect(() => {
-    if (!contextMenu && !sortMenuOpen && !bookmarksOpen) return;
+    if (!contextMenu && !emptyMenu && !sortMenuOpen && !bookmarksOpen) return;
     const close = () => {
       setContextMenu(null);
+      setEmptyMenu(null);
       setSortMenuOpen(false);
       setBookmarksOpen(false);
     };
     window.addEventListener("click", close);
     return () => window.removeEventListener("click", close);
-  }, [contextMenu, sortMenuOpen, bookmarksOpen]);
+  }, [contextMenu, emptyMenu, sortMenuOpen, bookmarksOpen]);
 
   // 同步当前激活终端的实时工作目录到文件管理器
   const handleSyncFromTerminal = async () => {
@@ -266,6 +281,97 @@ export function FileExplorer() {
       flashToast("已复制完整路径");
     } catch {
       flashToast("复制失败");
+    }
+  };
+
+  // 复制真实文件/目录（同步写入系统剪贴板，可直接 ⌘V 粘贴到 Finder / 微信 / 飞书等）
+  const handleCopyFile = async (entry: FsEntry) => {
+    setFileClipboard({ path: entry.path, name: entry.name, mode: "copy" });
+    try {
+      await sessionBridge.copyFilesToClipboard([entry.path]);
+      flashToast(`已复制「${entry.name}」，可粘贴到目录或 Finder`);
+    } catch {
+      flashToast(`已在应用内复制「${entry.name}」`);
+    }
+  };
+
+  // 剪切真实文件/目录（移动到目标目录）
+  const handleCutFile = (entry: FsEntry) => {
+    setFileClipboard({ path: entry.path, name: entry.name, mode: "cut" });
+    flashToast(`已剪切「${entry.name}」，在目标目录粘贴即可移动`);
+  };
+
+  // 粘贴文件/目录（优先尊重应用内剪切，否则读取系统剪贴板以支持从 Finder 复制过来粘贴）
+  const handlePasteFiles = async (targetDir?: string) => {
+    const dest = targetDir || listing?.path;
+    if (!dest || pasting) return;
+
+    setPasting(true);
+    try {
+      let mode: "copy" | "cut" = "copy";
+      let sources: string[] | null = null;
+
+      if (fileClipboard?.mode === "cut") {
+        mode = "cut";
+        sources = [fileClipboard.path];
+      } else {
+        const sysFiles = await sessionBridge.getClipboardFiles();
+        if (sysFiles.length > 0) {
+          sources = sysFiles;
+          mode = "copy";
+        } else if (fileClipboard) {
+          sources = [fileClipboard.path];
+          mode = "copy";
+        }
+      }
+
+      const res = await sessionBridge.pasteEntries(dest, sources, mode);
+      if (mode === "cut") {
+        setFileClipboard(null);
+      }
+      if (listing?.path) {
+        await loadDir(listing.path, { pushHistory: false });
+      }
+      const actionText = res.mode === "cut" ? "已移动" : "已粘贴";
+      if (res.pasted.length === 1) {
+        const name = res.pasted[0].split(/[\\/]/).filter(Boolean).pop() || "";
+        flashToast(`${actionText}「${name}」`);
+      } else {
+        flashToast(`${actionText} ${res.pasted.length} 项`);
+      }
+    } catch (err) {
+      flashToast(err instanceof Error ? err.message : "粘贴失败");
+    } finally {
+      setPasting(false);
+    }
+  };
+
+  // 在文件管理器内响应 ⌘C / ⌘X / ⌘V 文件操作（输入框内保留原生文本编辑）
+  const handleExplorerKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
+    const target = e.target as HTMLElement | null;
+    if (target && target.closest("input, textarea, [contenteditable='true']")) {
+      return;
+    }
+    const mod = e.metaKey || e.ctrlKey;
+    if (!mod || e.shiftKey || e.altKey) return;
+    const key = e.key.toLowerCase();
+
+    if (key === "v") {
+      e.preventDefault();
+      e.stopPropagation();
+      void handlePasteFiles();
+      return;
+    }
+    if ((key === "c" || key === "x") && selectedPath && listing) {
+      const entry = listing.entries.find((it) => it.path === selectedPath);
+      if (!entry) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (key === "c") {
+        void handleCopyFile(entry);
+      } else {
+        handleCutFile(entry);
+      }
     }
   };
 
@@ -412,7 +518,9 @@ export function FileExplorer() {
 
   return (
     <aside
-      className="relative flex h-full shrink-0 flex-col overflow-hidden text-xs select-none"
+      tabIndex={-1}
+      onKeyDown={handleExplorerKeyDown}
+      className="relative flex h-full shrink-0 flex-col overflow-hidden text-xs outline-none select-none"
       style={{
         width: `${width}px`,
         backgroundColor: theme.ui.surfaceBg,
@@ -958,6 +1066,54 @@ export function FileExplorer() {
         </form>
       )}
 
+      {/* 文件复制 / 剪切状态提示条（一键粘贴到当前目录） */}
+      {fileClipboard && (
+        <div
+          className="flex items-center justify-between gap-2 px-2.5 py-1.5 text-[11px]"
+          style={{
+            backgroundColor: theme.ui.elevatedBg,
+            borderBottom: `1px solid ${theme.ui.border}`,
+          }}
+        >
+          <div className="flex min-w-0 items-center gap-1.5">
+            {fileClipboard.mode === "cut" ? (
+              <Scissors className="h-3 w-3 shrink-0 text-amber-400" />
+            ) : (
+              <Files
+                className="h-3 w-3 shrink-0"
+                style={{ color: theme.ui.accent }}
+              />
+            )}
+            <span className="truncate opacity-85">
+              {fileClipboard.mode === "cut" ? "已剪切" : "已复制"}「
+              {fileClipboard.name}」
+            </span>
+          </div>
+          <div className="flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              disabled={pasting || !listing?.path}
+              onClick={() => void handlePasteFiles()}
+              className="rounded px-1.5 py-0.5 text-[10px] font-medium transition hover:brightness-110 disabled:opacity-45"
+              style={{
+                backgroundColor: theme.ui.accentSoft,
+                color: theme.ui.accent,
+              }}
+            >
+              {pasting ? "粘贴中..." : "粘贴到此"}
+            </button>
+            <button
+              type="button"
+              title="清除剪贴板状态"
+              onClick={() => setFileClipboard(null)}
+              className="rounded p-0.5 opacity-55 hover:bg-white/10 hover:opacity-100"
+            >
+              <X className="h-3 w-3" />
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* 轻量 Toast 反馈条 */}
       {toast && (
         <div
@@ -972,8 +1128,16 @@ export function FileExplorer() {
         </div>
       )}
 
-      {/* 文件与目录滚动列表 */}
-      <div className="min-h-0 flex-1 overflow-y-auto p-1.5">
+      {/* 文件与目录滚动列表（右键空白处可粘贴文件 / 新建文件夹） */}
+      <div
+        className="min-h-0 flex-1 overflow-y-auto p-1.5"
+        onContextMenu={(e) => {
+          if (e.target !== e.currentTarget) return;
+          e.preventDefault();
+          setContextMenu(null);
+          setEmptyMenu({ x: e.clientX, y: e.clientY });
+        }}
+      >
         {error ? (
           <div className="m-2 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-[11px] text-red-400">
             {error}
@@ -1017,10 +1181,15 @@ export function FileExplorer() {
                 );
               }
 
+              const isCut =
+                fileClipboard?.mode === "cut" &&
+                fileClipboard.path === entry.path;
+
               return (
                 <div
                   key={entry.path}
                   onClick={() => {
+                    setSelectedPath(entry.path);
                     if (entry.kind === "dir") {
                       void loadDir(entry.path);
                     } else {
@@ -1029,6 +1198,9 @@ export function FileExplorer() {
                   }}
                   onContextMenu={(e) => {
                     e.preventDefault();
+                    e.stopPropagation();
+                    setEmptyMenu(null);
+                    setSelectedPath(entry.path);
                     setContextMenu({ x: e.clientX, y: e.clientY, entry });
                   }}
                   className="group relative flex h-8 cursor-pointer items-center justify-between gap-2 rounded-lg px-2 transition-colors hover:bg-white/5"
@@ -1036,7 +1208,7 @@ export function FileExplorer() {
                     backgroundColor: isSelected
                       ? theme.ui.accentSoft
                       : undefined,
-                    opacity: entry.isHidden ? 0.72 : 1,
+                    opacity: isCut ? 0.42 : entry.isHidden ? 0.72 : 1,
                   }}
                 >
                   <div className="flex min-w-0 flex-1 items-center gap-2 pr-1">
@@ -1232,7 +1404,7 @@ export function FileExplorer() {
           className="fixed z-50 w-48 rounded-xl p-1 shadow-2xl"
           style={{
             left: Math.min(contextMenu.x, window.innerWidth - 200),
-            top: Math.min(contextMenu.y, window.innerHeight - 260),
+            top: Math.min(contextMenu.y, window.innerHeight - 360),
             backgroundColor: theme.ui.elevatedBg,
             border: `1px solid ${theme.ui.border}`,
             color: theme.ui.textPrimary,
@@ -1301,6 +1473,66 @@ export function FileExplorer() {
               <span>在底部编辑器打开</span>
             </button>
           )}
+          <div
+            className="my-1 h-[1px]"
+            style={{ backgroundColor: theme.ui.border }}
+          />
+          <button
+            type="button"
+            onClick={() => {
+              const target = contextMenu.entry;
+              setContextMenu(null);
+              void handleCopyFile(target);
+            }}
+            className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs hover:bg-white/10"
+          >
+            <span className="flex items-center gap-2">
+              <Files className="h-3.5 w-3.5" style={{ color: theme.ui.accent }} />
+              <span>复制</span>
+            </span>
+            <span className="font-mono text-[10px] opacity-45">⌘C</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const target = contextMenu.entry;
+              setContextMenu(null);
+              handleCutFile(target);
+            }}
+            className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs hover:bg-white/10"
+          >
+            <span className="flex items-center gap-2">
+              <Scissors className="h-3.5 w-3.5" />
+              <span>剪切</span>
+            </span>
+            <span className="font-mono text-[10px] opacity-45">⌘X</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const targetDir =
+                contextMenu.entry.kind === "dir"
+                  ? contextMenu.entry.path
+                  : listing?.path;
+              setContextMenu(null);
+              void handlePasteFiles(targetDir);
+            }}
+            className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs hover:bg-white/10"
+          >
+            <span className="flex items-center gap-2">
+              <ClipboardPaste className="h-3.5 w-3.5" />
+              <span>
+                {contextMenu.entry.kind === "dir"
+                  ? "粘贴到此文件夹"
+                  : "粘贴到当前目录"}
+              </span>
+            </span>
+            <span className="font-mono text-[10px] opacity-45">⌘V</span>
+          </button>
+          <div
+            className="my-1 h-[1px]"
+            style={{ backgroundColor: theme.ui.border }}
+          />
           <button
             type="button"
             onClick={() => {
@@ -1365,6 +1597,64 @@ export function FileExplorer() {
           >
             <Trash2 className="h-3.5 w-3.5" />
             <span>移至废纸篓</span>
+          </button>
+        </div>
+      )}
+
+      {/* 文件列表空白区域右键菜单 */}
+      {emptyMenu && (
+        <div
+          className="fixed z-50 w-48 rounded-xl p-1 shadow-2xl"
+          style={{
+            left: Math.min(emptyMenu.x, window.innerWidth - 200),
+            top: Math.min(emptyMenu.y, window.innerHeight - 160),
+            backgroundColor: theme.ui.elevatedBg,
+            border: `1px solid ${theme.ui.border}`,
+            color: theme.ui.textPrimary,
+          }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <button
+            type="button"
+            onClick={() => {
+              setEmptyMenu(null);
+              void handlePasteFiles();
+            }}
+            className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs hover:bg-white/10"
+          >
+            <span className="flex items-center gap-2">
+              <ClipboardPaste
+                className="h-3.5 w-3.5"
+                style={{ color: theme.ui.accent }}
+              />
+              <span>粘贴文件到此目录</span>
+            </span>
+            <span className="font-mono text-[10px] opacity-45">⌘V</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setEmptyMenu(null);
+              setCreatingDir(true);
+              setNewDirName("");
+            }}
+            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs hover:bg-white/10"
+          >
+            <FolderPlus className="h-3.5 w-3.5" />
+            <span>新建文件夹</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setEmptyMenu(null);
+              if (listing?.path) {
+                void loadDir(listing.path, { pushHistory: false });
+              }
+            }}
+            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs hover:bg-white/10"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            <span>刷新</span>
           </button>
         </div>
       )}

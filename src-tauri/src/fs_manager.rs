@@ -388,3 +388,318 @@ pub fn open_with_default_app(raw_path: &str) -> Result<(), String> {
         Ok(())
     }
 }
+
+/// 粘贴操作结果（返回新建/移动后的目标路径列表及跳过/失败信息）
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PasteResult {
+    pub pasted: Vec<String>,
+    pub skipped: Vec<String>,
+    pub mode: String,
+}
+
+/// 将一个或多个文件/目录路径作为真实文件对象写入系统剪贴板（可直接粘贴到 Finder / 微信 / 桌面等）
+pub fn copy_files_to_clipboard(paths: &[String]) -> Result<(), String> {
+    let resolved: Vec<String> = paths
+        .iter()
+        .map(|p| expand_path(Some(p)))
+        .filter(|p| p.exists())
+        .map(|p| {
+            fs::canonicalize(&p)
+                .unwrap_or(p)
+                .to_string_lossy()
+                .to_string()
+        })
+        .collect();
+
+    if resolved.is_empty() {
+        return Err("没有可复制的有效文件或目录".to_string());
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        let script = r#"
+ObjC.import("AppKit");
+function run(argv) {
+  var pb = $.NSPasteboard.generalPasteboard;
+  pb.clearContents;
+  var objs = [];
+  for (var i = 0; i < argv.length; i++) {
+    objs.push($.NSURL.fileURLWithPath(argv[i]));
+  }
+  return pb.writeObjects($(objs)) ? "ok" : "err";
+}
+"#;
+        let output = std::process::Command::new("osascript")
+            .args(["-l", "JavaScript", "-e", script])
+            .args(&resolved)
+            .output()
+            .map_err(|e| format!("写入系统剪贴板失败: {e}"))?;
+        if !output.status.success() {
+            let err = String::from_utf8_lossy(&output.stderr);
+            return Err(format!("写入系统剪贴板失败: {}", err.trim()));
+        }
+        return Ok(());
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        let quoted: Vec<String> = resolved
+            .iter()
+            .map(|p| format!("'{}'", p.replace('\'', "''")))
+            .collect();
+        let ps = format!("Set-Clipboard -Path @({})", quoted.join(","));
+        let output = std::process::Command::new("powershell")
+            .args(["-NoProfile", "-Command", &ps])
+            .output()
+            .map_err(|e| format!("写入系统剪贴板失败: {e}"))?;
+        if !output.status.success() {
+            let err = String::from_utf8_lossy(&output.stderr);
+            return Err(format!("写入系统剪贴板失败: {}", err.trim()));
+        }
+        return Ok(());
+    }
+
+    #[cfg(all(not(target_os = "macos"), not(target_os = "windows")))]
+    {
+        let _ = resolved;
+        Ok(())
+    }
+}
+
+/// 读取系统剪贴板中当前复制的文件/目录路径列表（支持从 Finder 等直接复制过来粘贴）
+pub fn get_clipboard_files() -> Vec<String> {
+    #[cfg(target_os = "macos")]
+    {
+        let script = r#"
+ObjC.import("AppKit");
+var pb = $.NSPasteboard.generalPasteboard;
+var urls = pb.readObjectsForClassesOptions($([$.NSURL]), $({NSPasteboardURLReadingFileURLsOnlyKey: true}));
+if (!urls) { ""; } else {
+  var list = [];
+  var arr = urls.js;
+  for (var i = 0; i < arr.length; i++) {
+    var p = ObjC.unwrap(arr[i].path);
+    if (p) list.push(p);
+  }
+  list.join("\n");
+}
+"#;
+        let Ok(output) = std::process::Command::new("osascript")
+            .args(["-l", "JavaScript", "-e", script])
+            .output()
+        else {
+            return Vec::new();
+        };
+        if !output.status.success() {
+            return Vec::new();
+        }
+        return String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(String::from)
+            .collect();
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        let Ok(output) = std::process::Command::new("powershell")
+            .args([
+                "-NoProfile",
+                "-Command",
+                "Get-Clipboard -Format FileDropList | ForEach-Object { $_.FullName }",
+            ])
+            .output()
+        else {
+            return Vec::new();
+        };
+        if !output.status.success() {
+            return Vec::new();
+        }
+        return String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(String::from)
+            .collect();
+    }
+
+    #[cfg(all(not(target_os = "macos"), not(target_os = "windows")))]
+    {
+        Vec::new()
+    }
+}
+
+/// 生成不冲突的目标路径（如 `报告.docx` -> `报告 副本.docx` -> `报告 副本 2.docx`）
+fn unique_destination_path(target_dir: &Path, src: &Path) -> PathBuf {
+    let file_name = src
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("copy");
+    let direct = target_dir.join(file_name);
+    if !direct.exists() {
+        return direct;
+    }
+
+    let is_dir = src.is_dir();
+    let (stem, ext) = if is_dir {
+        (file_name.to_string(), String::new())
+    } else if let Some(stripped) = file_name.strip_prefix('.') {
+        // 类似 .env / .gitignore 这类隐藏文件保留完整前缀
+        if let Some(dot_idx) = stripped.rfind('.') {
+            (
+                file_name[..dot_idx + 1].to_string(),
+                file_name[dot_idx + 1..].to_string(),
+            )
+        } else {
+            (file_name.to_string(), String::new())
+        }
+    } else if let Some(dot_idx) = file_name.rfind('.') {
+        (
+            file_name[..dot_idx].to_string(),
+            file_name[dot_idx..].to_string(),
+        )
+    } else {
+        (file_name.to_string(), String::new())
+    };
+
+    let first_copy = target_dir.join(format!("{stem} 副本{ext}"));
+    if !first_copy.exists() {
+        return first_copy;
+    }
+
+    for i in 2..=9999 {
+        let candidate = target_dir.join(format!("{stem} 副本 {i}{ext}"));
+        if !candidate.exists() {
+            return candidate;
+        }
+    }
+    target_dir.join(format!("{stem}_{}{ext}", uuid::Uuid::new_v4().simple()))
+}
+
+fn copy_entry_recursive(src: &Path, dst: &Path) -> Result<(), String> {
+    let meta = fs::symlink_metadata(src).map_err(|e| format!("读取源属性失败: {e}"))?;
+    if meta.is_dir() {
+        fs::create_dir_all(dst).map_err(|e| format!("创建目标目录失败: {e}"))?;
+        let entries = fs::read_dir(src).map_err(|e| format!("读取源目录失败: {e}"))?;
+        for item in entries {
+            let entry = item.map_err(|e| format!("遍历目录失败: {e}"))?;
+            let child_src = entry.path();
+            let child_dst = dst.join(entry.file_name());
+            copy_entry_recursive(&child_src, &child_dst)?;
+        }
+        Ok(())
+    } else if meta.file_type().is_symlink() {
+        let link_target = fs::read_link(src).map_err(|e| format!("读取软链接失败: {e}"))?;
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(&link_target, dst)
+                .map_err(|e| format!("创建软链接失败: {e}"))?;
+        }
+        #[cfg(not(unix))]
+        {
+            fs::copy(src, dst).map_err(|e| format!("复制文件失败: {e}"))?;
+        }
+        Ok(())
+    } else {
+        fs::copy(src, dst).map_err(|e| format!("复制文件失败: {e}"))?;
+        Ok(())
+    }
+}
+
+fn is_same_or_descendant(src_dir: &Path, target_dir: &Path) -> bool {
+    let Ok(src_canon) = fs::canonicalize(src_dir) else {
+        return false;
+    };
+    let Ok(dst_canon) = fs::canonicalize(target_dir) else {
+        return false;
+    };
+    dst_canon == src_canon || dst_canon.starts_with(&src_canon)
+}
+
+/// 将指定文件/目录（或系统剪贴板中的文件）复制或剪切移动至目标目录
+pub fn paste_entries(
+    target_dir_raw: &str,
+    sources: Option<Vec<String>>,
+    mode: &str,
+) -> Result<PasteResult, String> {
+    let target_dir = expand_path(Some(target_dir_raw));
+    if !target_dir.exists() || !target_dir.is_dir() {
+        return Err("目标目录不存在或不是文件夹".to_string());
+    }
+    let target_canon = fs::canonicalize(&target_dir).unwrap_or(target_dir);
+
+    let effective_mode = if mode == "cut" { "cut" } else { "copy" };
+    let source_list = match sources {
+        Some(list) if !list.is_empty() => list,
+        _ => get_clipboard_files(),
+    };
+
+    if source_list.is_empty() {
+        return Err("剪贴板中没有可粘贴的文件或文件夹".to_string());
+    }
+
+    let mut pasted = Vec::new();
+    let mut skipped = Vec::new();
+
+    for raw in source_list {
+        let src = expand_path(Some(&raw));
+        if !src.exists() {
+            skipped.push(format!("不存在: {}", src.to_string_lossy()));
+            continue;
+        }
+        let src_canon = fs::canonicalize(&src).unwrap_or_else(|_| src.clone());
+        let src_name = src_canon
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("item")
+            .to_string();
+
+        // 防止把文件夹复制/移动到自身或子目录造成无限递归
+        if src_canon.is_dir() && is_same_or_descendant(&src_canon, &target_canon) {
+            skipped.push(format!("不能粘贴到自身目录: {src_name}"));
+            continue;
+        }
+
+        // 剪切到同一父目录时直接忽略，避免产生无意义副本
+        if effective_mode == "cut" {
+            if let Some(parent) = src_canon.parent() {
+                if parent == target_canon {
+                    skipped.push(format!("已在当前目录: {src_name}"));
+                    continue;
+                }
+            }
+        }
+
+        let dst = unique_destination_path(&target_canon, &src_canon);
+
+        if effective_mode == "cut" {
+            // 同卷优先 rename 瞬移；跨卷（如外接盘 → 桌面）自动降级为复制 + 删除源
+            if fs::rename(&src_canon, &dst).is_err() {
+                copy_entry_recursive(&src_canon, &dst)?;
+                if src_canon.is_dir() {
+                    fs::remove_dir_all(&src_canon)
+                        .map_err(|e| format!("移动后清理源目录失败: {e}"))?;
+                } else {
+                    fs::remove_file(&src_canon)
+                        .map_err(|e| format!("移动后清理源文件失败: {e}"))?;
+                }
+            }
+        } else {
+            copy_entry_recursive(&src_canon, &dst)?;
+        }
+
+        pasted.push(dst.to_string_lossy().to_string());
+    }
+
+    if pasted.is_empty() && !skipped.is_empty() {
+        return Err(skipped.join("；"));
+    }
+
+    Ok(PasteResult {
+        pasted,
+        skipped,
+        mode: effective_mode.to_string(),
+    })
+}

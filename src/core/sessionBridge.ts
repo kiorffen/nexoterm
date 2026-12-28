@@ -12,6 +12,7 @@ import type {
   FilePreviewResult,
   IpPurityReport,
   ListeningPortItem,
+  PasteResult,
   QuickLocation,
   SessionEvent,
   SessionInfo,
@@ -259,6 +260,31 @@ export const sessionBridge = {
 
   async openWithDefaultApp(path: string): Promise<void> {
     await invoke("open_with_default_app", { path });
+  },
+
+  async copyFilesToClipboard(paths: string[]): Promise<void> {
+    if (!isTauriRuntime()) return;
+    await invoke("copy_files_to_clipboard", { paths });
+  },
+
+  async getClipboardFiles(): Promise<string[]> {
+    if (!isTauriRuntime()) return [];
+    return invoke<string[]>("get_clipboard_files");
+  },
+
+  async pasteEntries(
+    targetDir: string,
+    sources: string[] | null,
+    mode: "copy" | "cut",
+  ): Promise<PasteResult> {
+    if (!isTauriRuntime()) {
+      throw new Error("请在 NexoTerm 桌面端中使用文件粘贴");
+    }
+    return invoke<PasteResult>("paste_entries", {
+      targetDir,
+      sources,
+      mode,
+    });
   },
 
   async loadEditorSession(): Promise<EditorSessionState> {

@@ -293,6 +293,12 @@ export interface QuickLocation {
   path: string;
 }
 
+export interface PasteResult {
+  pasted: string[];
+  skipped: string[];
+  mode: "copy" | "cut" | string;
+}
+
 export type EditorLanguageId =
   | "plain"
   | "json"
